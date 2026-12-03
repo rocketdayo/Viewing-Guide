@@ -100,21 +100,22 @@ export const PosterLightbox: React.FC<PosterLightboxProps> = ({
           </div>
 
           <div className="flex-1 overflow-auto bg-slate-50" onClick={onClose}>
-            <div
-              className="relative flex min-h-full items-start justify-center px-2 py-3 sm:px-6 sm:py-6"
-              onClick={stop}
-            >
+            <div className="relative flex min-h-full items-start justify-center px-2 py-3 sm:px-6 sm:py-6">
               <img
                 src={src}
                 alt={alt}
                 referrerPolicy="no-referrer"
+                onClick={stop}
                 className="h-auto w-full max-w-3xl rounded-xs bg-white shadow-sm ring-1 ring-slate-200"
               />
 
               {onPrev && (
                 <button
                   type="button"
-                  onClick={onPrev}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onPrev();
+                  }}
                   aria-label={language === 'en' ? 'Previous page' : '前のページ'}
                   className="absolute left-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md transition-colors hover:bg-white cursor-pointer sm:left-4"
                 >
@@ -125,7 +126,10 @@ export const PosterLightbox: React.FC<PosterLightboxProps> = ({
               {onNext && (
                 <button
                   type="button"
-                  onClick={onNext}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onNext();
+                  }}
                   aria-label={language === 'en' ? 'Next page' : '次のページ'}
                   className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md transition-colors hover:bg-white cursor-pointer sm:right-4"
                 >
@@ -135,7 +139,10 @@ export const PosterLightbox: React.FC<PosterLightboxProps> = ({
             </div>
           </div>
 
-          <p className="shrink-0 border-t border-slate-200 bg-white px-3 py-2 text-center text-[11px] text-slate-400 sm:text-xs">
+          <p
+            onClick={onClose}
+            className="shrink-0 border-t border-slate-200 bg-white px-3 py-2 text-center text-[11px] text-slate-400 sm:text-xs cursor-pointer"
+          >
             {language === 'en' ? 'Tap outside the poster to close.' : 'ポスターの外側をタップすると閉じます。'}
           </p>
         </motion.div>
