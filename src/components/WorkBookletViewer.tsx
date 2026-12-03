@@ -22,6 +22,7 @@ import {
   Briefcase
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { PosterLightbox } from './PosterLightbox';
 import { useI18n } from '../utils/i18n';
 import {
   WORK_PDF_PAGES,
@@ -461,80 +462,30 @@ export const WorkBookletViewer: React.FC = () => {
         </div>
       )}
 
-      <AnimatePresence>
-        {zoomPage !== null && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setZoomPage(null)}
-            className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-between p-4 sm:p-6"
+      <PosterLightbox
+        open={zoomPage !== null}
+        onClose={() => setZoomPage(null)}
+        src={WORK_PDF_PAGES.find((p) => p.page === zoomPage)?.imageSrc || ''}
+        alt={`Work Page ${zoomPage}`}
+        title={WORK_PDF_PAGES.find((p) => p.page === zoomPage)?.title || ''}
+        subtitle={language === 'en' ? 'Work Guide' : '未来の仕事図鑑'}
+        badge={zoomPage !== null ? `Page ${zoomPage} / ${WORK_PDF_PAGES.length}` : undefined}
+        actions={
+          <a
+            href="/alumni/work_guide.pdf"
+            download="未来の仕事図鑑_全ページ.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex h-10 items-center gap-1 rounded-xs border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100"
+            title={language === 'en' ? 'Download PDF' : 'PDFを保存'}
           >
-            <div
-              className="w-full max-w-6xl flex items-center justify-between text-white"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center space-x-2">
-                <span className="bg-amber-500 text-slate-950 text-xs font-bold px-2 py-0.5 rounded-xs">
-                  Page {zoomPage} / {WORK_PDF_PAGES.length}
-                </span>
-                <span className="text-xs sm:text-sm font-bold truncate">
-                  {WORK_PDF_PAGES.find((p) => p.page === zoomPage)?.title}
-                </span>
-              </div>
-
-              <div className="flex items-center space-x-2">
-                <a
-                  href="/alumni/work_guide.pdf"
-                  download="未来の仕事図鑑_全ページ.pdf"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold rounded-xs flex items-center gap-1.5 transition-colors"
-                >
-                  <Download className="w-4 h-4" />
-                  <span className="hidden sm:inline">{language === 'en' ? 'Download PDF' : 'PDFを保存'}</span>
-                </a>
-                <button
-                  onClick={() => setZoomPage(null)}
-                  className="p-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-full transition-colors cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            <div
-              className="flex-1 w-full flex items-center justify-center p-2 relative"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <img
-                src={WORK_PDF_PAGES.find((p) => p.page === zoomPage)?.imageSrc}
-                alt={`Work Page ${zoomPage}`}
-                className="max-h-[82vh] w-auto max-w-full object-contain rounded-xs shadow-2xl border border-slate-700 bg-white"
-              />
-
-              <button
-                onClick={() => setZoomPage((prev) => (prev && prev > 1 ? prev - 1 : prev))}
-                disabled={zoomPage === 1}
-                className="absolute left-4 top-1/2 -translate-y-1/2 p-3 bg-slate-900/80 hover:bg-slate-900 text-white rounded-full disabled:opacity-20 transition-opacity cursor-pointer shadow-xl"
-              >
-                <ChevronLeft className="w-6 h-6" />
-              </button>
-              <button
-                onClick={() => setZoomPage((prev) => (prev && prev < WORK_PDF_PAGES.length ? prev + 1 : prev))}
-                disabled={zoomPage === WORK_PDF_PAGES.length}
-                className="absolute right-4 top-1/2 -translate-y-1/2 p-3 bg-slate-900/80 hover:bg-slate-900 text-white rounded-full disabled:opacity-20 transition-opacity cursor-pointer shadow-xl"
-              >
-                <ChevronRight className="w-6 h-6" />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-400">
-              {language === 'en' ? 'Click outside or close button to exit.' : '画面外または閉じるボタンで戻ります。'}
-            </p>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            <Download className="w-4 h-4 text-slate-500" />
+            <span className="hidden sm:inline">{language === 'en' ? 'Save' : 'PDF保存'}</span>
+          </a>
+        }
+        onPrev={zoomPage !== null && zoomPage > 1 ? () => setZoomPage((prev) => (prev && prev > 1 ? prev - 1 : prev)) : undefined}
+        onNext={zoomPage !== null && zoomPage < WORK_PDF_PAGES.length ? () => setZoomPage((prev) => (prev && prev < WORK_PDF_PAGES.length ? prev + 1 : prev)) : undefined}
+      />
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useState, useRef, useId } from 'react';
-import { ZoomIn, X, Image as ImageIcon, Upload, CheckCircle2 } from 'lucide-react';
+import { ZoomIn, Image as ImageIcon, Upload, CheckCircle2 } from 'lucide-react';
 import { useI18n } from '../utils/i18n';
+import { PosterLightbox } from './PosterLightbox';
 
 interface PosterImageProps {
   src?: string;
@@ -249,7 +250,7 @@ export const PosterImage: React.FC<PosterImageProps> = ({
               e.stopPropagation();
               setIsZoomed(true);
             }}
-            className="absolute bottom-2 right-2 bg-slate-900/80 hover:bg-slate-900 text-white p-1.5 rounded-full backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shadow-md"
+            className="absolute bottom-2 right-2 bg-white/95 hover:bg-white text-slate-700 p-2 rounded-full border border-slate-200 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer shadow-sm"
             title={language === 'en' ? 'Zoom Poster' : 'ポスターを拡大'}
           >
             <ZoomIn className="w-4 h-4" />
@@ -257,38 +258,14 @@ export const PosterImage: React.FC<PosterImageProps> = ({
         )}
       </div>
 
-      {isZoomed && (
-        <div
-          id="poster-zoom-backdrop"
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 cursor-pointer"
-          onClick={() => setIsZoomed(false)}
-        >
-          <div
-            id="poster-zoom-dialog"
-            className="relative max-w-lg w-full bg-slate-900 rounded-sm p-3 shadow-2xl overflow-hidden flex flex-col border border-slate-700"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-2 px-1 border-b border-slate-700">
-              <span className="text-xs font-bold text-slate-200 truncate">{displayAlt} - {language === 'en' ? 'Official Poster' : '公式ポスター'}</span>
-              <button
-                id="close-zoom-modal-btn"
-                type="button"
-                onClick={() => setIsZoomed(false)}
-                className="p-1 rounded-sm text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-2 flex items-center justify-center max-h-[75vh] overflow-auto">
-              <img
-                src={currentUrl}
-                alt={displayAlt}
-                className="max-h-[70vh] w-auto object-contain rounded-xs shadow-lg"
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      <PosterLightbox
+        open={isZoomed}
+        onClose={() => setIsZoomed(false)}
+        src={currentUrl}
+        alt={displayAlt}
+        title={displayAlt}
+        subtitle={language === 'en' ? 'Official Poster' : '公式ポスター'}
+      />
     </>
   );
 };
