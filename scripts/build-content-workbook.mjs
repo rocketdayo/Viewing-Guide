@@ -10,6 +10,12 @@ const tmp = mkdtempSync(path.join(tmpdir(), 'sgfes-sheet-'));
 const bundle = path.join(tmp, 'export.mjs');
 const jsonPath = path.join(tmp, 'content.json');
 
+const args = process.argv.slice(2);
+const outArg = args.find((value) => value.endsWith('.xlsx'));
+const liveIndex = args.indexOf('--live');
+const liveUrl = liveIndex >= 0 ? args[liveIndex + 1] : '';
+const liveSource = liveIndex >= 0;
+
 await esbuild.build({
   entryPoints: [path.join(root, 'scripts', 'export-content.ts')],
   bundle: true,
@@ -25,7 +31,24 @@ process.argv = ['node', bundle, jsonPath];
 await import(pathToFileURL(bundle).href);
 process.argv = savedArgv;
 
-const data = JSON.parse(readFileSync(jsonPath, 'utf8'));
+const bundled = JSON.parse(readFileSync(jsonPath, 'utf8'));
+
+async function fetchLive(url) {
+  const base = /^https?:/.test(url) ? url : 'https://viewing-guide-new-version.pages.dev';
+  const response = await fetch(base.replace(/\/+$/, '') + '/api/content');
+  if (!response.ok) {
+    throw new Error('サイトのデータを取得できませんでした: ' + response.status);
+  }
+  const parsed = await response.json();
+  if (!parsed || !parsed.success || !parsed.data) {
+    throw new Error('サイトのデータが空でした');
+  }
+  return parsed.data;
+}
+
+const data = liveSource ? await fetchLive(liveUrl) : bundled;
+const dayOne = String(data.dates || '').match(/(\d{1,2}月\d{1,2}日\([^)]+\))/);
+const dayTwo = String(data.dates || '').split('・')[1] || '';
 
 const codeOf = (classNumber) => {
   const match = String(classNumber || '').match(/^([12])年([A-K])組/);
@@ -48,8 +71,8 @@ const settings = [
   ['文化祭名', data.festivalTitle || '', ''],
   ['テーマ', data.festivalTheme || '', ''],
   ['会期', data.dates || '', '例: 2026年9月18日(金)・9月19日(土)'],
-  ['Day1日付', '9月18日(金)', '例: 9月18日(金)'],
-  ['Day2日付', '9月19日(土)', '例: 9月19日(土)']
+  ['Day1日付', dayOne ? dayOne[1] : '', '例: 9月18日(金)'],
+  ['Day2日付', dayTwo, '例: 9月19日(土)']
 ];
 
 const greetingRows = (data.greetings || []).map((item) => [
@@ -265,10 +288,10 @@ addSheet(
 
 const outDir = path.join(root, 'スプレッドシート');
 mkdirSync(outDir, { recursive: true });
-const outFile = process.argv[2] && process.argv[2].endsWith('.xlsx')
-  ? process.argv[2]
+const outFile = outArg
+  ? outArg
   : path.join(outDir, 'SGfes_データ管理_' + (yearOf(data.dates) || '2026') + '.xlsx');
 await workbook.xlsx.writeFile(outFile);
 
-console.log('書き出しました: ' + outFile);
+console.log('書き出しました: ' + outFile + (liveSource ? '（サイトの現在のデータから）' : '（サイトの初期データから）'));
 console.log('クラス企画 ' + projectRows.length + ' 件 / ステージ ' + stageRows.length + ' 件 / 挨拶 ' + greetingRows.length + ' 件 / お知らせ ' + announcementRows.length + ' 件 / 特設 ' + specialRows.length + ' 件 / FAQ ' + faqRows.length + ' 件');

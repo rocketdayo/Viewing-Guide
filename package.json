@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.cjs server.js",
     "lint": "tsc --noEmit && tsc -p tsconfig.functions.json --noEmit",
-    "content:sheet": "node scripts/build-content-workbook.mjs"
+    "content:sheet": "node scripts/build-content-workbook.mjs",
+    "content:sheet:live": "node scripts/build-content-workbook.mjs --live"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
