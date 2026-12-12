@@ -1,0 +1,274 @@
+import { readFileSync, mkdtempSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import ExcelJS from 'exceljs';
+import * as esbuild from 'esbuild';
+
+const root = process.cwd();
+const tmp = mkdtempSync(path.join(tmpdir(), 'sgfes-sheet-'));
+const bundle = path.join(tmp, 'export.mjs');
+const jsonPath = path.join(tmp, 'content.json');
+
+await esbuild.build({
+  entryPoints: [path.join(root, 'scripts', 'export-content.ts')],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  define: { 'import.meta.env': '{}' },
+  outfile: bundle,
+  logLevel: 'silent'
+});
+
+const savedArgv = process.argv;
+process.argv = ['node', bundle, jsonPath];
+await import(pathToFileURL(bundle).href);
+process.argv = savedArgv;
+
+const data = JSON.parse(readFileSync(jsonPath, 'utf8'));
+
+const codeOf = (classNumber) => {
+  const match = String(classNumber || '').match(/^([12])年([A-K])組/);
+  return match ? match[1] + match[2] : '';
+};
+
+const relOf = (value, base) => {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  return text.startsWith(base) ? text.slice(base.length) : text;
+};
+
+const yearOf = (text) => {
+  const match = String(text || '').match(/(20\d{2})/);
+  return match ? Number(match[1]) : '';
+};
+
+const settings = [
+  ['年度', yearOf(data.dates) || yearOf(data.festivalTitle) || '', '西暦4桁'],
+  ['文化祭名', data.festivalTitle || '', ''],
+  ['テーマ', data.festivalTheme || '', ''],
+  ['会期', data.dates || '', '例: 2026年9月18日(金)・9月19日(土)'],
+  ['Day1日付', '9月18日(金)', '例: 9月18日(金)'],
+  ['Day2日付', '9月19日(土)', '例: 9月19日(土)']
+];
+
+const greetingRows = (data.greetings || []).map((item) => [
+  item.role || '',
+  item.name || '',
+  item.themeTitle || '',
+  item.message || '',
+  item.profileNote || '',
+  item.logoUrl || ''
+]);
+
+const announcementRows = (data.announcements || []).map((item) => [
+  item.timestamp || '',
+  item.category || '',
+  item.title || '',
+  item.content || '',
+  item.isPinned ? 'TRUE' : ''
+]);
+
+const projectRows = (data.projects || []).map((item) => {
+  const description = [item.timeSlot ? '時間: ' + item.timeSlot : '', item.fullDetails || item.description || '']
+    .filter((part) => part)
+    .join('\n');
+  return [
+    codeOf(item.classNumber),
+    item.title || '',
+    item.catchphrase || '',
+    item.rawCategory || item.category || '',
+    item.organizer || '',
+    description,
+    item.duration || '',
+    item.capacity || '',
+    (item.rules || []).join('\n'),
+    item.ticketText || (item.congestion && item.congestion.ticketRequired ? 'あり' : 'なし'),
+    item.menuPrice || '',
+    (item.highlights || [])[0] || '',
+    (item.highlights || [])[1] || '',
+    (item.highlights || [])[2] || '',
+    relOf(item.imageUrl, '/classposter/'),
+    relOf(item.posterPdf, '/classposter/'),
+    item.building || '',
+    item.floor || '',
+    item.location || ''
+  ];
+});
+
+const stageRows = (data.schedules || []).map((item) => [
+  item.day || '',
+  item.startTime || '',
+  item.endTime || '',
+  item.title || '',
+  item.performer || '',
+  item.performerType || '',
+  item.venue || '',
+  item.stagePosition || '',
+  item.category || '',
+  item.description || '',
+  relOf(item.posterImage || item.image, '/SGfes/'),
+  item.isImportant ? 'TRUE' : '',
+  item.published === false ? 'FALSE' : 'TRUE'
+]);
+
+const specialRows = [
+  ['校内ツアー', 'キャンパスツアー 第1回', '9月19日(土)', '10:00', '10:15', '第一体育館前', '文化祭実行委員会', '来場者・受験生・同窓生', '在校生ガイドがチャペル・第一体育館・ライブラリア・ラーニングコモンズなどを案内します。所要約15分、事前予約不要。', '参加者に特製景品'],
+  ['校内ツアー', 'キャンパスツアー 第2回', '9月19日(土)', '12:00', '12:15', '第一体育館前', '文化祭実行委員会', '来場者・受験生・同窓生', '在校生ガイドが構内を案内します。所要約15分、事前予約不要。', '参加者に特製景品'],
+  ['校内ツアー', 'キャンパスツアー 第3回', '9月19日(土)', '14:00', '14:15', '第一体育館前', '文化祭実行委員会', '来場者・受験生・同窓生', '在校生ガイドが構内を案内します。所要約15分、事前予約不要。', '参加者に特製景品'],
+  ['スタンプラリー', 'SGfes スタンプラリー', '9月19日(土)', '', '', 'ラーニングコモンズ（ゴール）', '文化祭実行委員会', '来場者', '校内5箇所のスタンプを集めて、ゴールのラーニングコモンズへ。', '台紙は校内各所に設置。5個で特製景品。'],
+  ['先輩グルメ', '先輩グルメ', '9月19日(土)', '10:00', '14:30', '清教キャンパス前 ＆ 国際交流室前', '清教学園同窓会（清教会）', '高校生・一般来場者・保護者・在校生', '卒業生による特設グルメマーケット。ウインナー、ワッフル、コーヒー、スモア、ナンカレー、綿菓子、おにぎりなど。', ''],
+  ['盲導犬', '日本ライトハウス盲導犬訓練所', '9月19日(土)', '10:00', '14:30', '同窓会特別企画ブースエリア', '日本ライトハウス盲導犬訓練所', '来場者・生徒・保護者', '盲導犬育成事業の紹介とオリジナルグッズの販売。PR犬も来場します。', ''],
+  ['仕事図鑑', '先輩に聞こう！未来の仕事図鑑', '9月19日(土)', '', '', '同窓会特別企画ブースエリア', '清教学園同窓会（清教会）', '在校生・来場者', '卒業生36名の仕事と進路を紹介します。公式パンフレットを配布します。', 'パンフレットPDFは /alumni/classreunion.pdf']
+];
+
+const faqRows = [
+  ['アクセス・履物', '登校用の通学路「しらかしの径」の来校者利用可能時間帯を教えてください。', '登校用の通学路『しらかしの径』の来校者利用可能時間帯は午前7時～午後4時30分です。', 'What are the visitor hours for the "Shirakashi-no-Michi" path?', 'Visitor access hours for the school path "Shirakashi-no-Michi" are 7:00 AM – 4:30 PM.', 'アクセス・通学路'],
+  ['アクセス・履物', 'スリッパや上履きは必要ですか？（校内の履物ルール）', '校内は土足のままご入場いただけます。上履きやスリッパへの履き替えは不要です。', 'Do I need indoor shoes or slippers? (Footwear rules)', 'Outdoor shoes are permitted inside school buildings. You do not need to bring or change into indoor slippers or shoes.', '履物・土足OK'],
+  ['アクセス・履物', '駐車場や駐輪場はありますか？', '校内および周辺に一般来場者用の駐車場・駐輪場は一切ございません。近隣住民の皆様のご迷惑となりますので、お車および自転車でのご来校は固くお断りいたします。公共交通機関（南海高野線・近鉄長野線 河内長野駅より徒歩）をご利用ください。', 'Is there parking for cars or bicycles?', 'There is no visitor car or bicycle parking on campus or nearby. Visiting by car or bicycle is strictly prohibited. Please use public transportation (walking from Kawachinagano Station).', '駐車場・駐輪場なし'],
+  ['整理券・観覧', '整理券が必要な企画はどのように見分けますか？', '本アプリの「クラス企画一覧」または「リアルタイム混雑状況」画面で「🎫 整理券制」のバッジが表示されている企画が対象です。各クラス（教室）の近くにQRコードが掲示されており、そちらをスキャンして整理券を取得できます。', 'How do I know which projects require tickets?', 'Projects marked with the "Ticket Required" badge on the Projects or Live Congestion page require tickets. A QR code is posted near each classroom—scan it with your phone to obtain your ticket.', '整理券対象'],
+  ['整理券・観覧', '整理券はどこで・どのように取得できますか？', '整理券対象クラスの近くにQRコードが掲示されています。スマートフォンのカメラでQRコードをスキャンして整理券を取得できます。なお、混雑状況や定員に達した場合は一時発券が停止・終了することがあります。', 'Where and how do I get a numbered ticket?', 'Numbered tickets can be obtained by scanning the QR code posted near each classroom with your smartphone camera. Please note that ticket distribution may be temporarily suspended if capacity is reached.', 'QRコード整理券'],
+  ['救護・AED・落とし物', '体調が悪くなった場合や怪我をした場合はどうすればいいですか？', '本館1階の「保健室（救護所）」に養護教諭が常駐しています。また、お近くの教職員にお声がけいただければ、迅速に救護室へご案内・手配いたします。', 'What should I do if I feel unwell or get injured?', 'A first-aid station is located in the Health Room (Main Building 1F) with a school nurse on duty. You can also alert any nearby faculty member.', '救護室・体調不良'],
+  ['救護・AED・落とし物', 'AED（自動体外式除細動器）の設置場所はどこですか？', 'AEDの設置場所は本アプリの「校内マップ」をご参照ください。万一の緊急時には、直ちにお近くの教職員へお知らせください。', 'Where are the AED units located on campus?', 'Please refer to the "Campus Map" in this app for AED locations. In an emergency, alert the nearest faculty member immediately.', 'AED・マップ参照'],
+  ['救護・AED・落とし物', '落とし物・忘れ物をした／拾った場合は？', '校内での落とし物・お忘れ物はすべて「B棟1階の生活部」に集約・保管されます。お心当たりのある方や拾得された方は、B棟1階の生活部またはお近くの教職員までお届け・お越しください。', 'Where is the Lost and Found located?', 'All lost and found items on campus are collected and kept at the Life Department on the 1st floor of Building B. Please visit B Building 1F Life Department or notify nearby faculty.', '落とし物・生活部'],
+  ['禁止事項・マナー・分別', 'ゴミの分別はどうすればいいですか？', '校内のゴミ箱をご利用の際は、可燃ごみとペットボトルの分別回収にご協力をお願いいたします。', 'How should trash be sorted on campus?', 'When disposing of trash on campus, please cooperate by sorting garbage into burnable trash and PET bottles.', 'ゴミ分別'],
+  ['禁止事項・マナー・分別', '写真や動画の撮影およびSNSへの投稿に関するルールは？', '生徒および来場者のプライバシー・肖像権保護のため、写真や動画のSNS投稿は絶対にやめてください。また、無断での特定個人の撮影や盗撮行為は固く禁止されています。', 'What are the rules regarding photography and social media posting?', 'To protect the privacy and portrait rights of students and visitors, posting photos or videos to social media is strictly prohibited. Filming individuals without permission is also forbidden.', 'SNS投稿禁止'],
+  ['禁止事項・マナー・分別', '立ち入り禁止エリアについて教えてください。', '使用されていない教室、屋上、立ち入り禁止の表示がある場所への立ち入りは禁止です。', 'Which areas are off-limits to visitors?', 'Entry into unused classrooms, rooftops, and any locations with "Off Limits / Keep Out" signs is strictly prohibited.', '立入禁止'],
+  ['禁止事項・マナー・分別', '校内での喫煙や飲酒は可能ですか？', '学校教育施設につき、敷地内および学校周辺は「全面禁煙（加熱式タバコ・電子タバコ含む）」です。また、酒類の持ち込みおよび飲酒状態でのご入場は固くお断りいたします。', 'Is smoking or alcohol allowed on campus?', 'The entire campus and surroundings are strictly non-smoking (including e-cigarettes/vapes). Alcoholic beverages and intoxicated entry are strictly prohibited.', '禁煙・禁酒']
+];
+
+const guide = [
+  ['SGfes データ管理シート', ''],
+  ['', ''],
+  ['このシートは、文化祭サイトの内容を1か所で直すためのものです。', ''],
+  ['直したあと、Apps Script の cwSyncContentToD1 を1回実行すると、サイトのデータに反映されます。', ''],
+  ['Google スプレッドシートで使うときは、Google ドライブにアップロードしてスプレッドシートとして開きます。Apps Script のスクリプトプロパティ CONTENT_SHEET_ID に、そのシートの ID を入れてください。', ''],
+  ['', ''],
+  ['タブ', '管理する内容'],
+  ['設定', '年度・文化祭名・テーマ・会期'],
+  ['挨拶', '理事長・校長・生徒会長・文化祭実行委員長の挨拶'],
+  ['お知らせ', 'サイトに出すお知らせ'],
+  ['クラス企画', '21クラスの企画と場所'],
+  ['ステージ企画', '体育館などの演目と時間'],
+  ['特設企画', '校内ツアー・スタンプラリー・同窓会の企画'],
+  ['FAQ', 'よくある質問と回答（日本語・英語）'],
+  ['', ''],
+  ['書き方のきまり', ''],
+  ['年度を変えるときは、設定タブの「年度」「文化祭名」「テーマ」「会期」「Day1日付」「Day2日付」を書き換えます。', ''],
+  ['クラスは 1A / 1年A組 / 1-A のどれでも通ります。', ''],
+  ['画像とPDFはファイル名だけ書きます。例: 1-A.png（/classposter/ は自動で付きます）。', ''],
+  ['説明の「会場: 」「時間: 」の行は、会場と時間として別に取り込みます。', ''],
+  ['時刻は 9:00 でも 09:00 でも通ります。所要時間は開始と終了から作ります。', ''],
+  ['「TRUE」はオン、「FALSE」はオフです。', ''],
+  ['', ''],
+  ['気をつけること', ''],
+  ['送信すると、そのタブの内容がサイトの内容と入れ替わります。行を消すと、その項目も消えます。', ''],
+  ['タブを空にすると、そのタブは送りません（前の内容が残ります）。', ''],
+  ['クラス企画が0件のときは、消えるのを防ぐためエラーで止まります。', ''],
+  ['混雑状況はこのシートにありません。別の status シートで管理します。', ''],
+  ['', ''],
+  ['くわしい手順', 'docs/管理シート.md を見てください。']
+];
+
+const guideHeadings = ['タブ', '書き方のきまり', '気をつけること', 'くわしい手順'];
+
+const workbook = new ExcelJS.Workbook();
+workbook.creator = 'SGfes Viewing Guide';
+workbook.created = new Date();
+
+const headerFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F2937' } };
+const headerFont = { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 };
+const bodyFont = { size: 11 };
+
+function addSheet(name, headers, rows, widths, wrapColumns) {
+  const sheet = workbook.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }] });
+  sheet.addRow(headers);
+  const header = sheet.getRow(1);
+  header.height = 26;
+  header.eachCell((cell) => {
+    cell.fill = headerFill;
+    cell.font = headerFont;
+    cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+    cell.border = { bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } } };
+  });
+  rows.forEach((values) => {
+    const row = sheet.addRow(values);
+    row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+      cell.font = bodyFont;
+      cell.alignment = {
+        vertical: 'top',
+        wrapText: Boolean(wrapColumns && wrapColumns.includes(colNumber))
+      };
+      cell.border = { bottom: { style: 'hair', color: { argb: 'FFD1D5DB' } } };
+    });
+  });
+  headers.forEach((_, index) => {
+    sheet.getColumn(index + 1).width = widths[index] || 18;
+  });
+  if (rows.length > 0) {
+    sheet.autoFilter = {
+      from: { row: 1, column: 1 },
+      to: { row: 1, column: headers.length }
+    };
+  }
+  return sheet;
+}
+
+const guideSheet = workbook.addWorksheet('使い方', { views: [{ state: 'frozen', ySplit: 1 }] });
+guide.forEach((values, index) => {
+  const row = guideSheet.addRow(values);
+  row.eachCell((cell) => {
+    cell.alignment = { vertical: 'top', wrapText: true };
+    cell.font = { size: 11 };
+  });
+  if (index === 0) {
+    row.font = { bold: true, size: 16 };
+  }
+  if (guideHeadings.includes(values[0])) {
+    row.font = { bold: true, size: 12, color: { argb: 'FF1F2937' } };
+  }
+});
+guideSheet.getColumn(1).width = 78;
+guideSheet.getColumn(2).width = 62;
+
+addSheet('設定', ['項目', '値', 'メモ'], settings, [16, 70, 40], [2, 3]);
+addSheet('挨拶', ['役職', '氏名', 'タイトル', '本文', '補足', 'ロゴURL'], greetingRows, [18, 18, 28, 80, 26, 26], [3, 4, 5]);
+addSheet('お知らせ', ['日時', '分類', 'タイトル', '内容', '固定'], announcementRows, [18, 14, 46, 70, 8], [3, 4]);
+addSheet(
+  'クラス企画',
+  ['クラス', 'タイトル', 'キャッチコピー', 'カテゴリ', '団体名', '説明', '所要時間', '定員', '注意', '整理券', '価格', '見どころ1', '見どころ2', '見どころ3', '画像', 'PDF', '棟', '階', '会場'],
+  projectRows,
+  [8, 30, 42, 16, 12, 80, 12, 10, 40, 10, 10, 30, 30, 30, 16, 16, 10, 8, 22],
+  [2, 3, 6, 9, 12, 13, 14, 19]
+);
+addSheet(
+  'ステージ企画',
+  ['日程', '開始', '終了', '演目', '出演', '種別', '会場', '舞台位置', '分類', '説明', '画像', '重要', '公開'],
+  stageRows,
+  [10, 8, 8, 34, 26, 10, 22, 14, 14, 70, 20, 8, 8],
+  [4, 5, 7, 10]
+);
+addSheet(
+  '特設企画',
+  ['区分', '名称', '日付', '開始', '終了', '場所', '主催', '対象', '内容', '補足'],
+  specialRows,
+  [14, 34, 16, 8, 8, 32, 28, 30, 70, 34],
+  [2, 6, 7, 8, 9, 10]
+);
+addSheet(
+  'FAQ',
+  ['分類', '質問', '回答', '質問(英語)', '回答(英語)', 'タグ'],
+  faqRows,
+  [22, 44, 70, 44, 70, 20],
+  [2, 3, 4, 5]
+);
+
+const outDir = path.join(root, 'スプレッドシート');
+mkdirSync(outDir, { recursive: true });
+const outFile = process.argv[2] && process.argv[2].endsWith('.xlsx')
+  ? process.argv[2]
+  : path.join(outDir, 'SGfes_データ管理_' + (yearOf(data.dates) || '2026') + '.xlsx');
+await workbook.xlsx.writeFile(outFile);
+
+console.log('書き出しました: ' + outFile);
+console.log('クラス企画 ' + projectRows.length + ' 件 / ステージ ' + stageRows.length + ' 件 / 挨拶 ' + greetingRows.length + ' 件 / お知らせ ' + announcementRows.length + ' 件 / 特設 ' + specialRows.length + ' 件 / FAQ ' + faqRows.length + ' 件');

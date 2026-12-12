@@ -10,7 +10,8 @@
     "start": "node dist/server.cjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.cjs server.js",
-    "lint": "tsc --noEmit && tsc -p tsconfig.functions.json --noEmit"
+    "lint": "tsc --noEmit && tsc -p tsconfig.functions.json --noEmit",
+    "content:sheet": "node scripts/build-content-workbook.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -30,6 +31,7 @@
     "@types/node": "^22.14.0",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
+    "exceljs": "^4.4.0",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
