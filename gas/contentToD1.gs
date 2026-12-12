@@ -1,0 +1,728 @@
+const CW_PROP_SHEET_ID = 'CONTENT_SHEET_ID';
+const CW_DEFAULT_BASE_URL = 'https://viewing-guide-new-version.pages.dev';
+const CW_ADMIN_PASSWORD_PROPERTY = 'ADMIN_PASSWORD';
+
+const CW_TABS = {
+  settings: '設定',
+  greetings: '挨拶',
+  announcements: 'お知らせ',
+  projects: 'クラス企画',
+  stage: 'ステージ企画',
+  special: '特設企画',
+  faq: 'FAQ'
+};
+
+const CW_HEADERS = {
+  settings: ['項目', '値', 'メモ'],
+  greetings: ['役職', '氏名', 'タイトル', '本文', '補足', 'ロゴURL'],
+  announcements: ['日時', '分類', 'タイトル', '内容', '固定'],
+  projects: [
+    'クラス',
+    'タイトル',
+    'キャッチコピー',
+    'カテゴリ',
+    '団体名',
+    '説明',
+    '所要時間',
+    '定員',
+    '注意',
+    '整理券',
+    '価格',
+    '見どころ1',
+    '見どころ2',
+    '見どころ3',
+    '画像',
+    'PDF',
+    '棟',
+    '階',
+    '会場'
+  ],
+  stage: ['日程', '開始', '終了', '演目', '出演', '種別', '会場', '舞台位置', '分類', '説明', '画像', '重要', '公開'],
+  special: ['区分', '名称', '日付', '開始', '終了', '場所', '主催', '対象', '内容', '補足'],
+  faq: ['分類', '質問', '回答', '質問(英語)', '回答(英語)', 'タグ']
+};
+
+const CW_SPECIAL_KINDS = {
+  '校内ツアー': 'tour',
+  'スタンプラリー': 'stamp',
+  '先輩グルメ': 'gourmet',
+  '盲導犬': 'guideDog',
+  '仕事図鑑': 'career'
+};
+
+const CW_BUILDINGS = ['C棟', 'M棟', '本館', '新館', '特別棟', 'チャペル', '体育館', '中庭・屋外', '食堂', 'カフェテリア', 'キャンパス前・屋外'];
+
+function cwSetupWorkbook() {
+  const props = PropertiesService.getScriptProperties();
+  let book = null;
+  const existingId = props.getProperty(CW_PROP_SHEET_ID);
+  if (existingId) {
+    try {
+      book = SpreadsheetApp.openById(existingId);
+    } catch (error) {
+      book = null;
+    }
+  }
+  if (!book) {
+    book = SpreadsheetApp.create('SGfes データ管理');
+    props.setProperty(CW_PROP_SHEET_ID, book.getId());
+  }
+
+  Object.keys(CW_TABS).forEach(function (key) {
+    cwEnsureSheet(book, CW_TABS[key], CW_HEADERS[key]);
+  });
+  cwRemoveDefaultSheet(book);
+
+  const content = cwFetchContent();
+  if (content) {
+    cwSeedWorkbook(book, content);
+  }
+
+  const url = book.getUrl();
+  Logger.log('データ管理シート: ' + url);
+  return { status: 'success', id: book.getId(), url: url };
+}
+
+function cwSyncContentToD1() {
+  const book = cwOpenBook();
+  const settings = cwReadSettings(book);
+  const greetings = cwReadGreetings(book);
+  const announcements = cwReadAnnouncements(book);
+  const projects = cwReadProjects(book);
+  const schedules = cwReadStage(book);
+  const specialEvents = cwReadSpecial(book);
+  const faq = cwReadFaq(book);
+
+  if (projects.length === 0) {
+    throw new Error(CW_TABS.projects + ' タブにデータがありません。1列目のクラス名を確認してください');
+  }
+
+  const payload = {};
+  const year = Number(settings['年度']);
+  if (year) payload.festivalYear = year;
+  if (settings['文化祭名']) payload.festivalTitle = settings['文化祭名'];
+  if (settings['テーマ']) payload.festivalTheme = settings['テーマ'];
+  if (settings['会期']) payload.dates = settings['会期'];
+  if (greetings.length > 0) payload.greetings = greetings;
+  if (announcements.length > 0) payload.announcements = announcements;
+  if (schedules.length > 0) payload.schedules = schedules;
+  if (specialEvents.length > 0) payload.specialEvents = specialEvents;
+  if (faq.length > 0) payload.faq = faq;
+  payload.projects = projects;
+
+  const updatedAt = cwPutContent(payload);
+  const message =
+    'クラス企画 ' + projects.length + ' 件 / 挨拶 ' + greetings.length + ' 件 / お知らせ ' + announcements.length +
+    ' 件 / ステージ ' + schedules.length + ' 件 / 特設 ' + specialEvents.length + ' 件 / FAQ ' + faq.length + ' 件を保存しました ' +
+    updatedAt;
+  Logger.log(message);
+  return {
+    status: 'success',
+    updatedAt: updatedAt,
+    counts: {
+      projects: projects.length,
+      greetings: greetings.length,
+      announcements: announcements.length,
+      schedules: schedules.length,
+      specialEvents: specialEvents.length,
+      faq: faq.length
+    },
+    message: message
+  };
+}
+
+function cwPreviewContent() {
+  const book = cwOpenBook();
+  const result = {
+    settings: Object.keys(cwReadSettings(book)).length,
+    greetings: cwReadGreetings(book).length,
+    announcements: cwReadAnnouncements(book).length,
+    projects: cwReadProjects(book).length,
+    schedules: cwReadStage(book).length,
+    specialEvents: cwReadSpecial(book).length,
+    faq: cwReadFaq(book).length
+  };
+  Logger.log(JSON.stringify(result));
+  return result;
+}
+
+function cwOpenBook() {
+  const id = PropertiesService.getScriptProperties().getProperty(CW_PROP_SHEET_ID);
+  if (id) {
+    return SpreadsheetApp.openById(id);
+  }
+  const active = SpreadsheetApp.getActiveSpreadsheet();
+  if (active) {
+    return active;
+  }
+  throw new Error('スクリプトプロパティ ' + CW_PROP_SHEET_ID + ' を設定するか、スプレッドシートに紐づけて実行してください');
+}
+
+function cwCloudBaseUrl() {
+  const configured = PropertiesService.getScriptProperties().getProperty('CLOUD_BASE_URL');
+  const base = configured || CW_DEFAULT_BASE_URL;
+  return base.replace(/\/+$/, '');
+}
+
+function cwFetchContent() {
+  try {
+    const response = UrlFetchApp.fetch(cwCloudBaseUrl() + '/api/content', {
+      method: 'get',
+      muteHttpExceptions: true
+    });
+    const parsed = JSON.parse(response.getContentText());
+    if (parsed && parsed.success && parsed.data) {
+      return parsed.data;
+    }
+    return null;
+  } catch (error) {
+    Logger.log('現在のデータを取得できませんでした: ' + error.toString());
+    return null;
+  }
+}
+
+function cwPutContent(data) {
+  const password = PropertiesService.getScriptProperties().getProperty(CW_ADMIN_PASSWORD_PROPERTY);
+  if (!password) {
+    throw new Error('スクリプトプロパティ ' + CW_ADMIN_PASSWORD_PROPERTY + ' が設定されていません');
+  }
+
+  const baseUrl = cwCloudBaseUrl();
+  const loginResponse = UrlFetchApp.fetch(baseUrl + '/api/admin/login', {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify({ password: password }),
+    muteHttpExceptions: true
+  });
+  const login = JSON.parse(loginResponse.getContentText());
+  if (!login.success || !login.token) {
+    throw new Error('ログインに失敗しました: ' + loginResponse.getResponseCode() + ' ' + loginResponse.getContentText());
+  }
+
+  const saveResponse = UrlFetchApp.fetch(baseUrl + '/api/content', {
+    method: 'put',
+    contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + login.token },
+    payload: JSON.stringify({ data: data }),
+    muteHttpExceptions: true
+  });
+  const saved = JSON.parse(saveResponse.getContentText());
+  if (!saved.success) {
+    throw new Error('保存に失敗しました: ' + saveResponse.getResponseCode() + ' ' + saveResponse.getContentText());
+  }
+  return saved.updatedAt;
+}
+
+function cwEnsureSheet(book, name, headers) {
+  let sheet = book.getSheetByName(name);
+  if (!sheet) {
+    sheet = book.insertSheet(name);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function cwRemoveDefaultSheet(book) {
+  if (book.getSheets().length <= 1) return;
+  const sheet = book.getSheetByName('シート1') || book.getSheetByName('Sheet1');
+  if (sheet) {
+    book.deleteSheet(sheet);
+  }
+}
+
+function cwSeedWorkbook(book, content) {
+  cwSeedSettings(book, content);
+  cwSeedGreetings(book, content);
+  cwSeedAnnouncements(book, content);
+  cwSeedProjects(book, content);
+  cwSeedStage(book, content);
+}
+
+function cwSeedSettings(book, content) {
+  const sheet = book.getSheetByName(CW_TABS.settings);
+  if (!sheet || sheet.getLastRow() > 1) return;
+  const year = cwYearOf(content.dates || content.festivalTitle || '');
+  const rows = [
+    ['年度', year || '', '西暦4桁'],
+    ['文化祭名', content.festivalTitle || '', ''],
+    ['テーマ', content.festivalTheme || '', ''],
+    ['会期', content.dates || '', '例: 2026年9月18日(金)・9月19日(土)'],
+    ['Day1日付', '', '例: 9月18日(金)'],
+    ['Day2日付', '', '例: 9月19日(土)']
+  ];
+  sheet.getRange(2, 1, rows.length, 3).setValues(rows);
+}
+
+function cwSeedGreetings(book, content) {
+  const sheet = book.getSheetByName(CW_TABS.greetings);
+  if (!sheet || sheet.getLastRow() > 1 || !Array.isArray(content.greetings)) return;
+  const rows = content.greetings.map(function (item) {
+    return [item.role || '', item.name || '', item.themeTitle || '', item.message || '', item.profileNote || '', item.logoUrl || ''];
+  });
+  if (rows.length === 0) return;
+  sheet.getRange(2, 1, rows.length, CW_HEADERS.greetings.length).setValues(rows);
+}
+
+function cwSeedAnnouncements(book, content) {
+  const sheet = book.getSheetByName(CW_TABS.announcements);
+  if (!sheet || sheet.getLastRow() > 1 || !Array.isArray(content.announcements)) return;
+  const rows = content.announcements.map(function (item) {
+    return [item.timestamp || '', item.category || '', item.title || '', item.content || '', item.isPinned ? 'TRUE' : ''];
+  });
+  if (rows.length === 0) return;
+  sheet.getRange(2, 1, rows.length, CW_HEADERS.announcements.length).setValues(rows);
+}
+
+function cwSeedProjects(book, content) {
+  const sheet = book.getSheetByName(CW_TABS.projects);
+  if (!sheet || sheet.getLastRow() > 1 || !Array.isArray(content.projects)) return;
+  const rows = content.projects.map(function (item) {
+    const description = [item.timeSlot ? '時間: ' + item.timeSlot : '', item.fullDetails || item.description || '']
+      .filter(function (part) {
+        return part;
+      })
+      .join('\n');
+    return [
+      cwClassCode(item.classNumber || item.id.replace('p-', '')) || '',
+      item.title || '',
+      item.catchphrase || '',
+      item.rawCategory || item.category || '',
+      item.organizer || '',
+      description,
+      item.duration || '',
+      item.capacity || '',
+      (item.rules || []).join('\n'),
+      item.ticketText || (item.congestion && item.congestion.ticketRequired ? 'あり' : 'なし'),
+      item.menuPrice || '',
+      (item.highlights || [])[0] || '',
+      (item.highlights || [])[1] || '',
+      (item.highlights || [])[2] || '',
+      cwRelativePath(item.imageUrl, '/classposter/'),
+      cwRelativePath(item.posterPdf, '/classposter/'),
+      item.building || '',
+      item.floor || '',
+      item.location || ''
+    ];
+  });
+  if (rows.length === 0) return;
+  sheet.getRange(2, 1, rows.length, CW_HEADERS.projects.length).setValues(rows);
+}
+
+function cwSeedStage(book, content) {
+  const sheet = book.getSheetByName(CW_TABS.stage);
+  if (!sheet || sheet.getLastRow() > 1 || !Array.isArray(content.schedules)) return;
+  const rows = content.schedules.map(function (item) {
+    return [
+      item.day || '',
+      item.startTime || '',
+      item.endTime || '',
+      item.title || '',
+      item.performer || '',
+      item.performerType || '',
+      item.venue || '',
+      item.stagePosition || '',
+      item.category || '',
+      item.description || '',
+      cwRelativePath(item.posterImage || item.image, '/SGfes/'),
+      item.isImportant ? 'TRUE' : '',
+      item.published === false ? 'FALSE' : 'TRUE'
+    ];
+  });
+  if (rows.length === 0) return;
+  sheet.getRange(2, 1, rows.length, CW_HEADERS.stage.length).setValues(rows);
+}
+
+function cwReadSheet(book, name) {
+  const sheet = book.getSheetByName(name);
+  if (!sheet) return [];
+  const values = sheet.getDataRange().getDisplayValues();
+  const rows = [];
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i].map(function (cell) {
+      return String(cell === null || cell === undefined ? '' : cell).trim();
+    });
+    const hasContent = row.some(function (cell) {
+      return cell !== '';
+    });
+    if (hasContent) {
+      rows.push(row);
+    }
+  }
+  return rows;
+}
+
+function cwReadSettings(book) {
+  const rows = cwReadSheet(book, CW_TABS.settings);
+  const settings = {};
+  rows.forEach(function (row) {
+    if (!row[0]) return;
+    settings[row[0]] = row[1] || '';
+  });
+  return settings;
+}
+
+function cwReadGreetings(book) {
+  return cwReadSheet(book, CW_TABS.greetings)
+    .filter(function (row) {
+      return row[0] && row[1] && row[3];
+    })
+    .map(function (row) {
+      const greeting = {
+        id: cwId('greet-', row[0] + '|' + row[1]),
+        role: row[0],
+        name: row[1],
+        themeTitle: row[2] || '',
+        message: row[3]
+      };
+      if (row[4]) greeting.profileNote = row[4];
+      if (row[5]) greeting.logoUrl = row[5];
+      return greeting;
+    });
+}
+
+function cwReadAnnouncements(book) {
+  return cwReadSheet(book, CW_TABS.announcements)
+    .filter(function (row) {
+      return row[0] && row[2];
+    })
+    .map(function (row) {
+      const announcement = {
+        id: cwId('ann-', row[0] + '|' + row[2]),
+        timestamp: row[0],
+        category: cwAnnouncementCategory(row[1]),
+        title: row[2],
+        content: row[3] || ''
+      };
+      if (cwBool(row[4], false)) announcement.isPinned = true;
+      return announcement;
+    });
+}
+
+function cwReadProjects(book) {
+  const seen = {};
+  return cwReadSheet(book, CW_TABS.projects)
+    .map(function (row) {
+      const code = cwClassCode(row[0]);
+      if (!code || seen[code]) return null;
+      const title = row[1];
+      if (!title) return null;
+      seen[code] = true;
+
+      const parsed = cwSplitDescription(row[5] || '');
+      const ticketText = row[9] || '';
+      const location = row[18] || parsed.location || '';
+      const building = row[16] || cwBuildingOf(location, code);
+      const floor = row[17] || cwFloorOf(location);
+      const highlights = [row[11], row[12], row[13]].filter(function (value) {
+        return value;
+      });
+
+      const project = {
+        id: 'p-' + code.toLowerCase(),
+        grade: code.charAt(0) === '1' ? '1年' : '2年',
+        classNumber: code.charAt(0) + '年' + code.charAt(1) + '組',
+        title: title,
+        catchphrase: row[2] || '',
+        category: cwProjectCategory(row[3]),
+        rawCategory: row[3] || '',
+        location: location,
+        building: building,
+        floor: floor,
+        description: parsed.summary || row[5] || '',
+        fullDetails: row[5] || '',
+        highlights: highlights,
+        duration: row[6] || '',
+        capacity: row[7] || '',
+        organizer: row[4] || '',
+        timeSlot: parsed.time,
+        menuPrice: row[10] || '',
+        ticketText: ticketText,
+        rules: cwSplitList(row[8]),
+        congestion: {
+          level: 'smooth',
+          waitTimeMinutes: 0,
+          ticketRequired: cwTicketRequired(ticketText)
+        }
+      };
+
+      const image = row[14] ? cwAssetPath(row[14], '/classposter/') : '';
+      const pdf = row[15] ? cwAssetPath(row[15], '/classposter/') : '';
+      if (image) project.imageUrl = image;
+      if (pdf) project.posterPdf = pdf;
+      return project;
+    })
+    .filter(function (project) {
+      return project !== null;
+    });
+}
+
+function cwReadStage(book) {
+  return cwReadSheet(book, CW_TABS.stage)
+    .map(function (row) {
+      const title = row[3];
+      if (!title) return null;
+      const day = cwDay(row[0]);
+      const startTime = cwTime(row[1]);
+      const endTime = cwTime(row[2]);
+      const performer = row[4] || title;
+      const event = {
+        id: cwId('sch-', day + '|' + startTime + '|' + title),
+        day: day,
+        startTime: startTime,
+        endTime: endTime,
+        title: title,
+        performer: performer,
+        performerType: cwPerformerType(row[5]),
+        venue: row[6] || '',
+        stagePosition: row[7] || '',
+        category: cwStageCategory(row[8]),
+        description: row[9] || '',
+        published: cwBool(row[12], true)
+      };
+      if (event.venue) {
+        event.locationDetail = event.stagePosition ? event.venue + '（' + event.stagePosition + '）' : event.venue;
+      }
+      const image = row[10] ? cwAssetPath(row[10], '/SGfes/') : '';
+      if (image) {
+        event.image = image;
+        event.posterImage = image;
+        event.posterFile = image.split('/').pop();
+        event.needsPoster = true;
+      }
+      if (cwBool(row[11], false)) {
+        event.isImportant = true;
+      }
+      const duration = cwDuration(startTime, endTime);
+      if (duration) {
+        event.duration = duration;
+        event.experienceTime = startTime + '〜' + endTime;
+      }
+      return event;
+    })
+    .filter(function (event) {
+      return event !== null;
+    });
+}
+
+function cwReadSpecial(book) {
+  return cwReadSheet(book, CW_TABS.special)
+    .filter(function (row) {
+      return row[0] && row[1];
+    })
+    .map(function (row) {
+      const kind = row[0];
+      const item = {
+        id: cwId('sp-', kind + '|' + row[1]),
+        kind: kind,
+        key: CW_SPECIAL_KINDS[kind] || '',
+        title: row[1],
+        date: row[2] || '',
+        startTime: cwTime(row[3]),
+        endTime: cwTime(row[4]),
+        location: row[5] || '',
+        organizer: row[6] || '',
+        audience: row[7] || '',
+        body: row[8] || ''
+      };
+      if (row[9]) item.note = row[9];
+      return item;
+    });
+}
+
+function cwReadFaq(book) {
+  return cwReadSheet(book, CW_TABS.faq)
+    .filter(function (row) {
+      return row[1] && row[2];
+    })
+    .map(function (row) {
+      return {
+        id: cwId('faq-', row[0] + '|' + row[1]),
+        category: row[0] || '一般',
+        question: row[1],
+        answer: row[2],
+        questionEn: row[3] || '',
+        answerEn: row[4] || '',
+        tag: row[5] || ''
+      };
+    });
+}
+
+function cwSplitDescription(text) {
+  if (!text) return { summary: '', location: '', time: '' };
+  const lines = text.split(/\r?\n/);
+  const summaryLines = [];
+  let location = '';
+  let time = '';
+  lines.forEach(function (line) {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    if (/^(会場|場所|教室)\s*[:：]/.test(trimmed)) {
+      location = trimmed.replace(/^(会場|場所|教室)\s*[:：]\s*/, '');
+      return;
+    }
+    if (/^(時間|開催時間|営業時間)\s*[:：]/.test(trimmed)) {
+      time = trimmed.replace(/^(時間|開催時間|営業時間)\s*[:：]\s*/, '');
+      return;
+    }
+    summaryLines.push(trimmed);
+  });
+  return { summary: summaryLines.join('\n'), location: location, time: time };
+}
+
+function cwSplitList(text) {
+  if (!text) return [];
+  return text
+    .split(/\r?\n|、/)
+    .map(function (item) {
+      return item.trim().replace(/^[・\-*]\s*/, '');
+    })
+    .filter(function (item) {
+      return item.length > 0;
+    });
+}
+
+function cwClassCode(value) {
+  const raw = String(value || '').replace(/[Ａ-Ｚａ-ｚ０-９]/g, function (char) {
+    return String.fromCharCode(char.charCodeAt(0) - 0xfee0);
+  });
+  const direct = raw.replace(/[\s\-_]/g, '').toUpperCase().match(/^([12])([A-K])$/);
+  if (direct) return direct[1] + direct[2];
+  const japanese = raw.replace(/\s+/g, '').match(/^([12])年([A-K])組?/);
+  if (japanese) return japanese[1] + japanese[2];
+  return '';
+}
+
+function cwBuildingOf(location, code) {
+  for (let i = 0; i < CW_BUILDINGS.length; i++) {
+    if (location.indexOf(CW_BUILDINGS[i]) >= 0) return CW_BUILDINGS[i];
+  }
+  if (code.charAt(0) === '1') return 'C棟';
+  if (code.charAt(0) === '2') return 'M棟';
+  return '本館';
+}
+
+function cwFloorOf(location) {
+  const match = String(location || '').match(/(B?\d)F/i);
+  return match ? match[1].toUpperCase() + 'F' : '';
+}
+
+function cwTicketRequired(text) {
+  const value = String(text || '').trim();
+  if (!value) return false;
+  if (value.indexOf('なし') >= 0 || value.indexOf('不要') >= 0) return false;
+  if (value.toLowerCase() === 'no') return false;
+  return value.indexOf('あり') >= 0 || value.indexOf('要') >= 0 || value.toLowerCase() === 'yes';
+}
+
+function cwProjectCategory(raw) {
+  const text = String(raw || '');
+  if (text.indexOf('カフェ') >= 0 || text.indexOf('飲食') >= 0 || text.indexOf('喫茶') >= 0) return 'カフェ・飲食';
+  if (text.indexOf('縁日') >= 0 || text.indexOf('ゲーム') >= 0 || text.indexOf('祭り') >= 0) return '縁日・ゲーム';
+  if (
+    text.indexOf('ホラー') >= 0 ||
+    text.indexOf('お化け屋敷') >= 0 ||
+    text.indexOf('脱出') >= 0 ||
+    text.indexOf('アトラクション') >= 0 ||
+    text.indexOf('体験') >= 0 ||
+    text.indexOf('謎解き') >= 0
+  ) {
+    return 'アトラクション・体験';
+  }
+  if (text.indexOf('展示') >= 0 || text.indexOf('研究') >= 0) return '展示・研究';
+  if (text.indexOf('演劇') >= 0 || text.indexOf('劇') >= 0) return '演劇・劇';
+  if (text.indexOf('ステージ') >= 0 || text.indexOf('音楽') >= 0) return 'ステージ・音楽';
+  if (text.indexOf('進路') >= 0 || text.indexOf('特別') >= 0) return '特別企画・進路';
+  return 'アトラクション・体験';
+}
+
+function cwAnnouncementCategory(raw) {
+  const text = String(raw || '');
+  if (text.indexOf('重要') >= 0 || text.indexOf('緊急') >= 0) return '重要';
+  if (text.indexOf('混雑') >= 0) return '混雑情報';
+  if (text.indexOf('変更') >= 0 || text.indexOf('中止') >= 0) return 'プログラム変更';
+  return '一般案内';
+}
+
+function cwDay(raw) {
+  const text = String(raw || '').replace(/\s+/g, '');
+  if (text.indexOf('Day1') >= 0 || text.indexOf('1日目') >= 0 || text === '9/18' || text === '9月18日') return 'Day1';
+  if (text.indexOf('両日') >= 0) return '両日';
+  if (text.indexOf('Day2') >= 0 || text.indexOf('2日目') >= 0 || text === '9/19' || text === '9月19日') return 'Day2';
+  return 'Day1';
+}
+
+function cwTime(raw) {
+  const match = String(raw || '').match(/(\d{1,2})\s*[:：]\s*(\d{2})/);
+  if (!match) return '';
+  return ('0' + match[1]).slice(-2) + ':' + match[2];
+}
+
+function cwDuration(start, end) {
+  if (!start || !end) return '';
+  const startMinutes = Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5));
+  const endMinutes = Number(end.slice(0, 2)) * 60 + Number(end.slice(3, 5));
+  const diff = endMinutes - startMinutes;
+  if (!isFinite(diff) || diff <= 0) return '';
+  return diff + '分';
+}
+
+function cwPerformerType(raw) {
+  const allowed = ['部活', '有志', 'クラス', '一般', '特別', '展示'];
+  return allowed.indexOf(raw) >= 0 ? raw : '一般';
+}
+
+function cwStageCategory(raw) {
+  const allowed = [
+    'ステージ',
+    'セレモニー',
+    'ライブ',
+    '特別企画',
+    'コンテスト',
+    'ダンス',
+    '音楽・演奏',
+    '演劇',
+    'パフォーマンス',
+    '展示'
+  ];
+  return allowed.indexOf(raw) >= 0 ? raw : 'ステージ';
+}
+
+function cwBool(value, fallback) {
+  const text = String(value === null || value === undefined ? '' : value).trim().toLowerCase();
+  if (!text) return fallback;
+  if (['true', 'はい', 'する', '○', '◯', '1', 'on', '公開'].indexOf(text) >= 0) return true;
+  if (['false', 'いいえ', 'しない', '×', '0', 'off', '非公開'].indexOf(text) >= 0) return false;
+  return fallback;
+}
+
+function cwAssetPath(value, base) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  if (text.charAt(0) === '/' || text.indexOf('http') === 0) return text;
+  return base + text;
+}
+
+function cwRelativePath(value, base) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  if (text.indexOf(base) === 0) return text.slice(base.length);
+  return text;
+}
+
+function cwYearOf(text) {
+  const match = String(text || '').match(/(20\d{2})/);
+  return match ? Number(match[1]) : '';
+}
+
+function cwId(prefix, text) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text, Utilities.Charset.UTF_8);
+  let hex = '';
+  for (let i = 0; i < 6; i++) {
+    const value = (bytes[i] + 256) % 256;
+    hex += ('0' + value.toString(16)).slice(-2);
+  }
+  return prefix + hex;
+}

@@ -157,6 +157,7 @@ uploadContent({ projects: projects, schedules: schedules });
 
 スプレッドシートから直接同期する場合は、同じ Apps Script プロジェクトに次のファイルを追加します。
 
+- `gas/contentToD1.gs` — 1枚の管理シート（設定・挨拶・お知らせ・クラス企画・ステージ企画・特設企画・FAQ）を1回の実行でまとめて送信。使い方は `docs/管理シート.md`
 - `gas/contentSync.gs` — お知らせシート（`ANNOUNCEMENT_SHEET_ID`）の同期
 - `gas/classProjectSync.gs` — クラス企画シート（`CLASS_PROJECT_SHEET_ID`）の同期
 
