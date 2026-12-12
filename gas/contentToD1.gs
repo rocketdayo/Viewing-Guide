@@ -85,6 +85,11 @@ function cwSetupWorkbook() {
 
 function cwSyncContentToD1() {
   const book = cwOpenBook();
+  Object.keys(CW_TABS).forEach(function (key) {
+    if (!book.getSheetByName(CW_TABS[key])) {
+      throw new Error(CW_TABS[key] + ' タブが見つかりません。タブ名を変えたり消したりしないでください');
+    }
+  });
   const settings = cwReadSettings(book);
   const greetings = cwReadGreetings(book);
   const announcements = cwReadAnnouncements(book);
@@ -93,28 +98,25 @@ function cwSyncContentToD1() {
   const specialEvents = cwReadSpecial(book);
   const faq = cwReadFaq(book);
 
-  if (projects.length === 0) {
-    throw new Error(CW_TABS.projects + ' タブにデータがありません。1列目のクラス名を確認してください');
-  }
-
   const payload = {};
   const year = Number(settings['年度']);
   if (year) payload.festivalYear = year;
   if (settings['文化祭名']) payload.festivalTitle = settings['文化祭名'];
   if (settings['テーマ']) payload.festivalTheme = settings['テーマ'];
   if (settings['会期']) payload.dates = settings['会期'];
-  if (greetings.length > 0) payload.greetings = greetings;
-  if (announcements.length > 0) payload.announcements = announcements;
-  if (schedules.length > 0) payload.schedules = schedules;
-  if (specialEvents.length > 0) payload.specialEvents = specialEvents;
-  if (faq.length > 0) payload.faq = faq;
+  payload.greetings = greetings;
+  payload.announcements = announcements;
   payload.projects = projects;
+  payload.schedules = schedules;
+  payload.specialEvents = specialEvents;
+  payload.faq = faq;
 
   const updatedAt = cwPutContent(payload);
   const message =
     'クラス企画 ' + projects.length + ' 件 / 挨拶 ' + greetings.length + ' 件 / お知らせ ' + announcements.length +
     ' 件 / ステージ ' + schedules.length + ' 件 / 特設 ' + specialEvents.length + ' 件 / FAQ ' + faq.length + ' 件を保存しました ' +
-    updatedAt;
+    updatedAt +
+    '\n空のタブは 0 件で送りました。そのタブの内容は消えています。';
   Logger.log(message);
   return {
     status: 'success',
