@@ -1,5 +1,5 @@
 const CW_PROP_SHEET_ID = 'CONTENT_SHEET_ID';
-const CW_DEFAULT_BASE_URL = 'https://sgfesonline.com';
+const CW_DEFAULT_BASE_URL = 'https://viewing-guide-new-version.pages.dev';
 const CW_ADMIN_PASSWORD_PROPERTY = 'ADMIN_PASSWORD';
 
 const CW_TABS = {
