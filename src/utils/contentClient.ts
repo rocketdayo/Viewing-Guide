@@ -3,6 +3,7 @@ import type { GasParsedItem } from './congestionSync';
 import { sanitizeAppData } from './storage';
 
 const TOKEN_KEY = 'sgfes_cloud_admin_token';
+const SHARED_CONTENT_BASE = 'https://viewing-guide-new-version.pages.dev';
 
 export interface CloudResult {
   success: boolean;
@@ -11,6 +12,7 @@ export interface CloudResult {
 }
 
 let cloudAvailable = true;
+let sharedContentBase: string | null = null;
 
 export function isCloudAvailable(): boolean {
   return cloudAvailable;
@@ -41,10 +43,26 @@ function isJsonResponse(response: Response): boolean {
 }
 
 export async function fetchCloudContent(): Promise<AppDataState | null> {
-  if (!cloudAvailable) return null;
+  if (!cloudAvailable && !sharedContentBase) return null;
 
+  const primary = await requestContent(sharedContentBase ? SHARED_CONTENT_BASE : '');
+  if (primary) return primary;
+  if (sharedContentBase) return null;
+
+  const shared = await requestContent(SHARED_CONTENT_BASE);
+  if (shared) {
+    sharedContentBase = SHARED_CONTENT_BASE;
+    cloudAvailable = true;
+    return shared;
+  }
+
+  cloudAvailable = false;
+  return null;
+}
+
+async function requestContent(base: string): Promise<AppDataState | null> {
   try {
-    const response = await fetch('/api/content', {
+    const response = await fetch(`${base}/api/content`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
       cache: 'no-store',
@@ -55,7 +73,6 @@ export async function fetchCloudContent(): Promise<AppDataState | null> {
     }
 
     if (!response.ok || !isJsonResponse(response)) {
-      cloudAvailable = false;
       return null;
     }
 
@@ -67,7 +84,6 @@ export async function fetchCloudContent(): Promise<AppDataState | null> {
 
     return null;
   } catch {
-    cloudAvailable = false;
     return null;
   }
 }

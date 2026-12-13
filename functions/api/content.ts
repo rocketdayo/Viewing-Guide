@@ -10,13 +10,17 @@ import {
 
 export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
   if (!env.DB) {
-    return jsonResponse({ success: false, error: 'DB binding is not configured' }, 503);
+    return jsonResponse({ success: false, error: 'DB binding is not configured' }, 503, {
+      'access-control-allow-origin': '*',
+    });
   }
 
   try {
     const doc = await readDocument(env.DB, 'content');
-    if (!doc) {
-      return jsonResponse({ success: false, error: 'content is not initialized' }, 404);
+          if (!doc) {
+      return jsonResponse({ success: false, error: 'content is not initialized' }, 404, {
+        'access-control-allow-origin': '*',
+      });
     }
 
     return new Response(
@@ -25,6 +29,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
         status: 200,
         headers: {
           ...JSON_HEADERS,
+          'access-control-allow-origin': '*',
           'cache-control': 'public, max-age=15, stale-while-revalidate=45',
         },
       }
