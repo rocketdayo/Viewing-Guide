@@ -353,89 +353,100 @@ function cwSeedWorkbook(book, content) {
   cwSeedAnnouncements(book, content);
   cwSeedProjects(book, content);
   cwSeedStage(book, content);
+  cwSeedSpecial(book, content);
+  cwSeedFaq(book, content);
   cwSeedYearSettings(book, content);
 }
 
-function cwSeedYearSettings(book, content) {
-  const sheet = book.getSheetByName(CW_TABS.yearSettings);
-  if (!sheet || sheet.getLastRow() > 1) return;
-  const year = cwYearOf(content.dates || content.festivalTitle || '') || '';
-  const texts = content.siteTexts || {};
-  const defaults = [
-    ['年度表示', year ? year + '年度' : '', 'ヘッダー・ホーム・目次に出す年度'],
-    ['タイムテーブル 1日目の表示', '', '例: 1日目 9/18(金)'],
-    ['タイムテーブル 2日目の表示', '', '例: 2日目 9/19(土)'],
-    ['タイムテーブル 両日の表示', '', '例: 全日程'],
-    ['校内ツアーの日付表示', '', '例: 文化祭2日目・9/19'],
-    ['同窓会企画の日付表示', year ? year + '年9月19日(土)' : '', '例: 2027年9月19日(土)'],
-    ['スタンプラリーの日付表示', '', '例: 9月19日（2日目）'],
-    ['共有文の文化祭名', year ? '清教学園 文化祭 SGfes ' + year : '', '共有文や投稿に使う文化祭名']
-  ];
-  const rows = defaults.map(function (item) {
-    const key = CW_YEAR_KEYS[item[0]] || item[0];
-    const custom = texts[key];
-    return [item[0], custom !== undefined && custom !== null ? String(custom) : item[1], item[2]];
+function cwImportFromD1() {
+  const content = cwFetchContent();
+  if (!content) {
+    throw new Error('D1 から現在のデータを取得できませんでした');
+  }
+  const book = cwOpenBook();
+  Object.keys(CW_TABS).forEach(function (key) {
+    cwEnsureSheet(book, CW_TABS[key], CW_HEADERS[key]);
   });
-  sheet.getRange(2, 1, rows.length, 3).setValues(rows);
+  const counts = {
+    settings: cwWriteRows(book, CW_TABS.settings, CW_HEADERS.settings, cwSettingsRows(content)),
+    greetings: cwWriteRows(book, CW_TABS.greetings, CW_HEADERS.greetings, cwGreetingRows(content.greetings)),
+    announcements: cwWriteRows(book, CW_TABS.announcements, CW_HEADERS.announcements, cwAnnouncementRows(content.announcements)),
+    projects: cwWriteRows(book, CW_TABS.projects, CW_HEADERS.projects, cwProjectRows(content.projects)),
+    schedules: cwWriteRows(book, CW_TABS.stage, CW_HEADERS.stage, cwStageRows(content.schedules)),
+    specialEvents: cwWriteRows(book, CW_TABS.special, CW_HEADERS.special, cwSpecialRows(content.specialEvents)),
+    faq: cwWriteRows(book, CW_TABS.faq, CW_HEADERS.faq, cwFaqRows(content.faq)),
+    siteTexts: cwWriteRows(book, CW_TABS.yearSettings, CW_HEADERS.yearSettings, cwYearSettingsRows(content))
+  };
+  const message =
+    'D1 の内容をシートに取り込みました。クラス企画 ' + counts.projects + ' 件 / 挨拶 ' + counts.greetings +
+    ' 件 / お知らせ ' + counts.announcements + ' 件 / ステージ ' + counts.schedules +
+    ' 件 / 特設 ' + counts.specialEvents + ' 件 / FAQ ' + counts.faq + ' 件 / 年次設定 ' + counts.siteTexts + ' 件';
+  Logger.log(message);
+  return { status: 'success', counts: counts, message: message };
 }
 
-function cwReadYearSettings(book) {
-  const rows = cwReadSheet(book, CW_TABS.yearSettings);
-  const values = {};
-  rows.forEach(function (row) {
-    if (!row[0] || !row[1]) return;
-    const key = CW_YEAR_KEYS[row[0]] || row[0];
-    values[key] = row[1];
-  });
-  return values;
+function cwWriteRows(book, name, headers, rows) {
+  const sheet = cwEnsureSheet(book, name, headers);
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    const width = Math.max(headers.length, sheet.getLastColumn());
+    sheet.getRange(2, 1, lastRow - 1, width).clearContent();
+  }
+  if (rows.length > 0) {
+    sheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
+  }
+  return rows.length;
 }
 
-function cwSeedSettings(book, content) {
-  const sheet = book.getSheetByName(CW_TABS.settings);
-  if (!sheet || sheet.getLastRow() > 1) return;
+function cwSettingsRows(content) {
   const year = cwYearOf(content.dates || content.festivalTitle || '');
-  const rows = [
+  const dates = cwSplitDates(content.dates || '');
+  return [
     ['年度', year || '', '西暦4桁'],
     ['文化祭名', content.festivalTitle || '', ''],
     ['テーマ', content.festivalTheme || '', ''],
-    ['会期', content.dates || '', '例: 2026年9月18日(金)・9月19日(土)'],
-    ['Day1日付', '', '例: 9月18日(金)'],
-    ['Day2日付', '', '例: 9月19日(土)']
+    ['会期', content.dates || '', '例: 2027年9月18日(金)・9月19日(土)'],
+    ['Day1日付', dates[0], '例: 9月18日(金)'],
+    ['Day2日付', dates[1], '例: 9月19日(土)']
   ];
-  sheet.getRange(2, 1, rows.length, 3).setValues(rows);
 }
 
-function cwSeedGreetings(book, content) {
-  const sheet = book.getSheetByName(CW_TABS.greetings);
-  if (!sheet || sheet.getLastRow() > 1 || !Array.isArray(content.greetings)) return;
-  const rows = content.greetings.map(function (item) {
+function cwSplitDates(text) {
+  const parts = String(text || '').replace(/^\d{4}年?/, '').split(/[・、,\/]/).map(function (part) {
+    return part.trim();
+  }).filter(function (part) {
+    return part;
+  });
+  if (parts.length === 0) return ['', ''];
+  const first = parts[0];
+  const second = parts[1] || '';
+  return [first, second];
+}
+
+function cwGreetingRows(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map(function (item) {
     return [item.role || '', item.name || '', item.themeTitle || '', item.message || '', item.profileNote || '', item.logoUrl || ''];
   });
-  if (rows.length === 0) return;
-  sheet.getRange(2, 1, rows.length, CW_HEADERS.greetings.length).setValues(rows);
 }
 
-function cwSeedAnnouncements(book, content) {
-  const sheet = book.getSheetByName(CW_TABS.announcements);
-  if (!sheet || sheet.getLastRow() > 1 || !Array.isArray(content.announcements)) return;
-  const rows = content.announcements.map(function (item) {
+function cwAnnouncementRows(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map(function (item) {
     return [item.timestamp || '', item.category || '', item.title || '', item.content || '', item.isPinned ? 'TRUE' : ''];
   });
-  if (rows.length === 0) return;
-  sheet.getRange(2, 1, rows.length, CW_HEADERS.announcements.length).setValues(rows);
 }
 
-function cwSeedProjects(book, content) {
-  const sheet = book.getSheetByName(CW_TABS.projects);
-  if (!sheet || sheet.getLastRow() > 1 || !Array.isArray(content.projects)) return;
-  const rows = content.projects.map(function (item) {
+function cwProjectRows(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map(function (item) {
     const description = [item.timeSlot ? '時間: ' + item.timeSlot : '', item.fullDetails || item.description || '']
       .filter(function (part) {
         return part;
       })
       .join('\n');
     return [
-      cwClassCode(item.classNumber || item.id.replace('p-', '')) || '',
+      cwClassCode(item.classNumber || String(item.id || '').replace('p-', '')) || '',
       item.title || '',
       item.catchphrase || '',
       item.rawCategory || item.category || '',
@@ -456,14 +467,11 @@ function cwSeedProjects(book, content) {
       item.location || ''
     ];
   });
-  if (rows.length === 0) return;
-  sheet.getRange(2, 1, rows.length, CW_HEADERS.projects.length).setValues(rows);
 }
 
-function cwSeedStage(book, content) {
-  const sheet = book.getSheetByName(CW_TABS.stage);
-  if (!sheet || sheet.getLastRow() > 1 || !Array.isArray(content.schedules)) return;
-  const rows = content.schedules.map(function (item) {
+function cwStageRows(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map(function (item) {
     return [
       item.day || '',
       item.startTime || '',
@@ -480,6 +488,129 @@ function cwSeedStage(book, content) {
       item.published === false ? 'FALSE' : 'TRUE'
     ];
   });
+}
+
+function cwSpecialRows(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map(function (item) {
+    return [
+      item.kind || '',
+      item.title || '',
+      item.date || '',
+      item.startTime || '',
+      item.endTime || '',
+      item.location || '',
+      item.organizer || '',
+      item.audience || '',
+      item.body || '',
+      item.note || ''
+    ];
+  });
+}
+
+function cwFaqRows(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map(function (item) {
+    return [
+      item.category || '',
+      item.question || '',
+      item.answer || '',
+      item.questionEn || '',
+      item.answerEn || '',
+      item.tag || ''
+    ];
+  });
+}
+
+function cwYearSettingsRows(content) {
+  const year = cwYearOf(content.dates || content.festivalTitle || '') || '';
+  const texts = content.siteTexts || {};
+  const defaults = [
+    ['年度表示', year ? year + '年度' : '', 'ヘッダー・ホーム・目次に出す年度'],
+    ['タイムテーブル 1日目の表示', '', '例: 1日目 9/18(金)'],
+    ['タイムテーブル 2日目の表示', '', '例: 2日目 9/19(土)'],
+    ['タイムテーブル 両日の表示', '', '例: 全日程'],
+    ['校内ツアーの日付表示', '', '例: 文化祭2日目・9/19'],
+    ['同窓会企画の日付表示', year ? year + '年9月19日(土)' : '', '例: 2027年9月19日(土)'],
+    ['スタンプラリーの日付表示', '', '例: 9月19日（2日目）'],
+    ['共有文の文化祭名', year ? '清教学園 文化祭 SGfes ' + year : '', '共有文や投稿に使う文化祭名']
+  ];
+  return defaults.map(function (item) {
+    const key = CW_YEAR_KEYS[item[0]] || item[0];
+    const custom = texts[key];
+    return [item[0], custom !== undefined && custom !== null ? String(custom) : item[1], item[2]];
+  });
+}
+
+function cwSeedYearSettings(book, content) {
+  const sheet = book.getSheetByName(CW_TABS.yearSettings);
+  if (!sheet || sheet.getLastRow() > 1) return;
+  const rows = cwYearSettingsRows(content);
+  sheet.getRange(2, 1, rows.length, 3).setValues(rows);
+}
+
+function cwSeedSpecial(book, content) {
+  const sheet = book.getSheetByName(CW_TABS.special);
+  if (!sheet || sheet.getLastRow() > 1) return;
+  const rows = cwSpecialRows(content.specialEvents);
+  if (rows.length === 0) return;
+  sheet.getRange(2, 1, rows.length, CW_HEADERS.special.length).setValues(rows);
+}
+
+function cwSeedFaq(book, content) {
+  const sheet = book.getSheetByName(CW_TABS.faq);
+  if (!sheet || sheet.getLastRow() > 1) return;
+  const rows = cwFaqRows(content.faq);
+  if (rows.length === 0) return;
+  sheet.getRange(2, 1, rows.length, CW_HEADERS.faq.length).setValues(rows);
+}
+
+function cwReadYearSettings(book) {
+  const rows = cwReadSheet(book, CW_TABS.yearSettings);
+  const values = {};
+  rows.forEach(function (row) {
+    if (!row[0] || !row[1]) return;
+    const key = CW_YEAR_KEYS[row[0]] || row[0];
+    values[key] = row[1];
+  });
+  return values;
+}
+
+function cwSeedSettings(book, content) {
+  const sheet = book.getSheetByName(CW_TABS.settings);
+  if (!sheet || sheet.getLastRow() > 1) return;
+  const rows = cwSettingsRows(content);
+  sheet.getRange(2, 1, rows.length, 3).setValues(rows);
+}
+
+function cwSeedGreetings(book, content) {
+  const sheet = book.getSheetByName(CW_TABS.greetings);
+  if (!sheet || sheet.getLastRow() > 1) return;
+  const rows = cwGreetingRows(content.greetings);
+  if (rows.length === 0) return;
+  sheet.getRange(2, 1, rows.length, CW_HEADERS.greetings.length).setValues(rows);
+}
+
+function cwSeedAnnouncements(book, content) {
+  const sheet = book.getSheetByName(CW_TABS.announcements);
+  if (!sheet || sheet.getLastRow() > 1) return;
+  const rows = cwAnnouncementRows(content.announcements);
+  if (rows.length === 0) return;
+  sheet.getRange(2, 1, rows.length, CW_HEADERS.announcements.length).setValues(rows);
+}
+
+function cwSeedProjects(book, content) {
+  const sheet = book.getSheetByName(CW_TABS.projects);
+  if (!sheet || sheet.getLastRow() > 1) return;
+  const rows = cwProjectRows(content.projects);
+  if (rows.length === 0) return;
+  sheet.getRange(2, 1, rows.length, CW_HEADERS.projects.length).setValues(rows);
+}
+
+function cwSeedStage(book, content) {
+  const sheet = book.getSheetByName(CW_TABS.stage);
+  if (!sheet || sheet.getLastRow() > 1) return;
+  const rows = cwStageRows(content.schedules);
   if (rows.length === 0) return;
   sheet.getRange(2, 1, rows.length, CW_HEADERS.stage.length).setValues(rows);
 }
@@ -861,7 +992,8 @@ function cwAssetPath(value, base) {
 function cwRelativePath(value, base) {
   const text = String(value || '').trim();
   if (!text) return '';
-  if (text.indexOf(base) === 0) return text.slice(base.length);
+  const index = text.indexOf(base);
+  if (index >= 0) return text.slice(index + base.length);
   return text;
 }
 
