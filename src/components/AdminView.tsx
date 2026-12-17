@@ -1,26 +1,45 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Lock, 
-  Unlock, 
-  Megaphone, 
-  Layers, 
-  Calendar, 
-  Settings, 
-  Check, 
-  AlertCircle, 
-  Activity,
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  Lock,
+  Unlock,
+  Megaphone,
+  Layers,
+  Calendar,
+  Settings,
+  Check,
+  AlertCircle,
   LogOut,
   ExternalLink,
   KeyRound,
   Copy,
-  Send,
   Radio,
-  CloudUpload
+  CloudUpload,
+  Plus,
+  Trash2,
+  Pencil,
+  Pin,
+  RefreshCw,
+  Save,
+  Download,
+  Upload,
+  Users,
+  Info,
+  Search,
+  X,
+  Clock,
+  Sparkles,
 } from 'lucide-react';
-import { AppDataState } from '../types';
-import { ANNOUNCEMENT_PORTAL_URL, INITIAL_APP_DATA } from '../data/defaultData';
+import { Announcement, AppDataState, Greeting } from '../types';
+import { ANNOUNCEMENT_PORTAL_URL } from '../data/defaultData';
 import { useI18n } from '../utils/i18n';
-import { getAdminToken, saveCloudContent, setAdminToken } from '../utils/contentClient';
+import {
+  fetchCloudContent,
+  getAdminToken,
+  getCloudUpdatedAt,
+  loginAdmin,
+  saveCloudContent,
+  setAdminToken,
+} from '../utils/contentClient';
 
 interface AdminViewProps {
   appData: AppDataState;
@@ -28,6 +47,24 @@ interface AdminViewProps {
   onResetData: () => void;
   isAdminLoggedIn: boolean;
   setIsAdminLoggedIn: (status: boolean) => void;
+}
+
+type AdminTab = 'announcements' | 'greetings' | 'info' | 'projects' | 'schedules' | 'cloud' | 'settings';
+
+const CATEGORIES: Announcement['category'][] = ['重要', '混雑情報', 'プログラム変更', '一般案内'];
+
+function nowStamp(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function formatIso(iso: string | null): string {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
 export const AdminView: React.FC<AdminViewProps> = ({
@@ -38,126 +75,279 @@ export const AdminView: React.FC<AdminViewProps> = ({
   setIsAdminLoggedIn,
 }) => {
   const { language } = useI18n();
+  const en = language === 'en';
+
   const [password, setPassword] = useState('');
-  const [loginError, setLoginError] = useState(false);
-  const [activeTab, setActiveTab] = useState<'announcements' | 'projects' | 'schedules' | 'cloud' | 'settings'>('announcements');
-  const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<AdminTab>('announcements');
+  const [formData, setFormData] = useState<AppDataState>(appData);
+  const [toast, setToast] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<string | null>(null);
   const [copiedPortalUrl, setCopiedPortalUrl] = useState(false);
+  const [editingAnnId, setEditingAnnId] = useState<string | null>(null);
+  const [editingGreetingId, setEditingGreetingId] = useState<string | null>(null);
+  const [projectQuery, setProjectQuery] = useState('');
+  const [scheduleDay, setScheduleDay] = useState<'all' | 'Day1' | 'Day2' | '両日'>('all');
+  const [lastUpdated, setLastUpdated] = useState<string | null>(() => getCloudUpdatedAt());
 
-  const [formData, setFormData] = useState<AppDataState>(appData);
+  const dirtyRef = useRef(false);
+  const dirty = useMemo(() => JSON.stringify(formData) !== JSON.stringify(appData), [formData, appData]);
 
   useEffect(() => {
-    setFormData(appData);
+    if (!dirtyRef.current) {
+      setFormData(appData);
+    }
   }, [appData]);
+
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const showToast = (type: 'ok' | 'error', text: string) => setToast({ type, text });
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      const res = await fetch('/api/admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        if (typeof data.token === 'string') {
-          setAdminToken(data.token);
-        }
-        setIsAdminLoggedIn(true);
-        setLoginError(false);
-        setPassword('');
-        setFormData(appData);
-      } else {
-        setLoginError(true);
-      }
-    } catch {
-      setLoginError(true);
+    setLoginBusy(true);
+    setLoginError(null);
+    const result = await loginAdmin(password);
+    setLoginBusy(false);
+    if (result.success) {
+      setIsAdminLoggedIn(true);
+      setPassword('');
+      setLoginError(null);
+      setFormData(appData);
+      setLastUpdated(getCloudUpdatedAt());
+    } else {
+      setLoginError(result.error || (en ? 'Incorrect password.' : 'パスワードが正しくありません。'));
     }
   };
 
-  const showNotification = (msg: string) => {
-    setSaveSuccessMsg(msg);
-    setTimeout(() => setSaveSuccessMsg(null), 3000);
-  };
-
-  const handleCloudSave = async (payload?: AppDataState) => {
+  const savePartial = async (partial: Partial<AppDataState>, okText: string) => {
     const token = getAdminToken();
     if (!token) {
-      setCloudStatus(
-        language === 'en'
-          ? 'Session expired. Please sign in again.'
-          : 'セッションの有効期限が切れました。再ログインしてください。'
-      );
+      showToast('error', en ? 'Session expired. Please sign in again.' : 'セッションの有効期限が切れました。再ログインしてください。');
+      return false;
+    }
+    setBusy(true);
+    const result = await saveCloudContent(partial, token);
+    setBusy(false);
+    if (result.success) {
+      const merged = { ...appData, ...formData, ...partial };
+      dirtyRef.current = false;
+      setFormData(merged);
+      onUpdateAppData(merged);
+      setLastUpdated(result.updatedAt || new Date().toISOString());
+      showToast('ok', okText);
+      return true;
+    }
+    showToast(
+      'error',
+      en
+        ? `Save failed: ${result.error || 'unknown error'}`
+        : `保存に失敗しました: ${result.error || '不明なエラー'}`
+    );
+    return false;
+  };
+
+  const handleSaveAnnouncements = async () => {
+    if (formData.announcements.some((a) => !a.title.trim() || !a.content.trim())) {
+      showToast('error', en ? 'Title and content are required for every announcement.' : 'すべてのお知らせにタイトルと内容を入力してください。');
       return;
     }
-
-    setCloudStatus(language === 'en' ? 'Saving to Cloudflare...' : 'Cloudflare に保存中...');
-    const result = await saveCloudContent(payload || formData, token);
-    setCloudStatus(
-      result.success
-        ? language === 'en'
-          ? 'Saved to Cloudflare D1.'
-          : 'Cloudflare D1 に保存しました。'
-        : language === 'en'
-          ? `Save failed: ${result.error || 'unknown error'}`
-          : `保存に失敗しました: ${result.error || '不明なエラー'}`
+    await savePartial(
+      { announcements: formData.announcements },
+      en ? 'Announcements saved to Cloudflare D1.' : 'お知らせを Cloudflare D1 に保存しました。'
     );
+  };
+
+  const handleSaveGreetings = async () => {
+    if (formData.greetings.some((g) => !g.name.trim() || !g.message.trim())) {
+      showToast('error', en ? 'Name and message are required for every greeting.' : 'すべての挨拶に氏名と本文を入力してください。');
+      return;
+    }
+    await savePartial(
+      { greetings: formData.greetings },
+      en ? 'Greetings saved to Cloudflare D1.' : '挨拶を Cloudflare D1 に保存しました。'
+    );
+  };
+
+  const handleSaveInfo = async () => {
+    if (!formData.festivalTitle.trim() || !formData.festivalTheme.trim() || !formData.dates.trim()) {
+      showToast('error', en ? 'Title, theme and dates are required.' : '文化祭名・テーマ・会期を入力してください。');
+      return;
+    }
+    await savePartial(
+      {
+        festivalTitle: formData.festivalTitle,
+        festivalTheme: formData.festivalTheme,
+        dates: formData.dates,
+      },
+      en ? 'Festival info saved to Cloudflare D1.' : '開催情報を Cloudflare D1 に保存しました。'
+    );
+  };
+
+  const handleSaveAll = async () => {
+    const ok = await savePartial(formData, en ? 'Saved to Cloudflare D1.' : 'Cloudflare D1 に保存しました。');
+    if (ok) {
+      setCloudStatus(en ? 'Saved to Cloudflare D1.' : 'Cloudflare D1 に保存しました。');
+    }
+  };
+
+  const handlePullCloud = async () => {
+    setBusy(true);
+    setCloudStatus(en ? 'Loading latest data from Cloudflare...' : 'Cloudflare から最新データを読み込み中...');
+    const cloud = await fetchCloudContent();
+    setBusy(false);
+    if (cloud) {
+      dirtyRef.current = false;
+      setFormData(cloud);
+      onUpdateAppData(cloud);
+      setLastUpdated(getCloudUpdatedAt());
+      setCloudStatus(en ? 'Loaded the latest data from Cloudflare D1.' : 'Cloudflare D1 の最新データを読み込みました。');
+      showToast('ok', en ? 'Loaded the latest data.' : '最新データを読み込みました。');
+    } else {
+      setCloudStatus(en ? 'Could not load data from Cloudflare.' : 'Cloudflare からデータを読み込めませんでした。');
+      showToast('error', en ? 'Could not load data from Cloudflare.' : 'Cloudflare からデータを読み込めませんでした。');
+    }
   };
 
   const handleJsonUpload = async (file: File) => {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text) as AppDataState;
-      await handleCloudSave(parsed);
+      if (!parsed || typeof parsed !== 'object') {
+        throw new Error('invalid');
+      }
+      const next: AppDataState = {
+        ...formData,
+        ...parsed,
+      };
+      setFormData(next);
+      dirtyRef.current = true;
+      showToast('ok', en ? 'JSON loaded. Press Save to publish it.' : 'JSON を読み込みました。「保存」を押すと公開されます。');
     } catch {
-      setCloudStatus(
-        language === 'en' ? 'Could not read the JSON file.' : 'JSONファイルの読み込みに失敗しました。'
-      );
+      showToast('error', en ? 'Could not read the JSON file.' : 'JSONファイルの読み込みに失敗しました。');
     }
   };
 
+  const handleJsonExport = () => {
+    const blob = new Blob([JSON.stringify(formData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sgfes-content-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('ok', en ? 'Exported the current data as JSON.' : '現在のデータを JSON で書き出しました。');
+  };
+
+  const addAnnouncement = () => {
+    const id = `ann-${Date.now()}`;
+    const next: Announcement = {
+      id,
+      timestamp: nowStamp(),
+      category: '一般案内',
+      title: '',
+      content: '',
+      isPinned: false,
+    };
+    setFormData((prev) => ({ ...prev, announcements: [next, ...prev.announcements] }));
+    setEditingAnnId(id);
+  };
+
+  const updateAnnouncement = (id: string, patch: Partial<Announcement>) => {
+    setFormData((prev) => ({
+      ...prev,
+      announcements: prev.announcements.map((a) => (a.id === id ? { ...a, ...patch } : a)),
+    }));
+  };
+
+  const removeAnnouncement = (id: string) => {
+    const target = formData.announcements.find((a) => a.id === id);
+    const label = target?.title || (en ? 'this announcement' : 'このお知らせ');
+    if (!confirm(en ? `Delete "${label}"? Press Save to apply it to the site.` : `「${label}」を削除しますか？「保存」を押すとサイトに反映されます。`)) {
+      return;
+    }
+    setFormData((prev) => ({
+      ...prev,
+      announcements: prev.announcements.filter((a) => a.id !== id),
+    }));
+    if (editingAnnId === id) setEditingAnnId(null);
+  };
+
+  const updateGreeting = (id: string, patch: Partial<Greeting>) => {
+    setFormData((prev) => ({
+      ...prev,
+      greetings: prev.greetings.map((g) => (g.id === id ? { ...g, ...patch } : g)),
+    }));
+  };
+
+  const filteredProjects = useMemo(() => {
+    const q = projectQuery.trim().toLowerCase();
+    const list = formData.projects || [];
+    if (!q) return list;
+    return list.filter((p) =>
+      [p.classNumber, p.title, p.catchphrase, p.category, p.location, p.building, p.grade]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
+    );
+  }, [formData.projects, projectQuery]);
+
+  const filteredSchedules = useMemo(() => {
+    const list = formData.schedules || [];
+    if (scheduleDay === 'all') return list;
+    return list.filter((s) => s.day === scheduleDay);
+  }, [formData.schedules, scheduleDay]);
+
   if (!isAdminLoggedIn) {
     return (
-      <div className="max-w-md mx-auto py-12 px-4 space-y-6 animate-in fade-in duration-200">
+      <div className="max-w-md mx-auto py-12 px-4 space-y-6">
         <div className="text-center space-y-2">
-          <div className="w-14 h-14 bg-emerald-900 text-white rounded-xs flex items-center justify-center mx-auto shadow-md">
+          <div className="w-14 h-14 bg-emerald-900 text-white rounded-xl flex items-center justify-center mx-auto shadow-md">
             <Lock className="w-7 h-7" />
           </div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-            {language === 'en' ? 'Festival Admin Login' : '文化祭 管理者ログイン'}
+            {en ? 'Festival Admin Login' : '文化祭 管理者ログイン'}
           </h1>
           <p className="text-xs text-slate-500">
-            {language === 'en' 
-              ? 'Control panel for committee members and faculty staff' 
+            {en
+              ? 'Control panel for committee members and faculty staff'
               : '実行委員会および教職員用の情報更新管理パネルです'}
           </p>
         </div>
 
-        <form
-          onSubmit={handleLogin}
-          className="p-6 bg-white rounded-xs border border-slate-200 shadow-md space-y-4"
-        >
+        <form onSubmit={handleLogin} className="p-6 bg-white rounded-xl border border-slate-200 shadow-md space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1">
+            <label htmlFor="admin-password-input" className="text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1">
               <KeyRound className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{language === 'en' ? 'Admin Password' : '管理者パスワード'}</span>
+              <span>{en ? 'Admin Password' : '管理者パスワード'}</span>
             </label>
             <input
               id="admin-password-input"
               type="password"
-              placeholder={language === 'en' ? 'Enter password...' : 'パスワードを入力...'}
+              autoComplete="current-password"
+              placeholder={en ? 'Enter password...' : 'パスワードを入力...'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xs border border-slate-300 text-sm focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
+              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
               autoFocus
             />
           </div>
 
           {loginError && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xs text-xs text-rose-700 flex items-center gap-2">
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{language === 'en' ? 'Incorrect password. Please try again.' : 'パスワードが正しくありません。再度お試しください。'}</span>
+              <span>{loginError}</span>
             </div>
           )}
 
@@ -165,71 +355,103 @@ export const AdminView: React.FC<AdminViewProps> = ({
             <button
               id="admin-login-submit-btn"
               type="submit"
-              className="w-full py-2.5 rounded-xs bg-emerald-900 hover:bg-emerald-950 text-white font-bold text-sm transition-colors shadow-xs cursor-pointer"
+              disabled={loginBusy}
+              className="w-full py-2.5 rounded-lg bg-emerald-900 hover:bg-emerald-950 disabled:opacity-60 text-white font-bold text-sm transition-colors shadow-xs cursor-pointer"
             >
-              {language === 'en' ? 'Login' : 'ログイン'}
+              {loginBusy ? (en ? 'Signing in...' : 'ログイン中...') : en ? 'Login' : 'ログイン'}
             </button>
           </div>
+          <p className="text-[11px] text-slate-500 text-center leading-relaxed">
+            {en
+              ? 'After 5 wrong attempts, login is locked for 5 minutes.'
+              : 'パスワードを5回間違えると、5分間ログインできなくなります。'}
+          </p>
         </form>
       </div>
     );
   }
 
+  const tabs: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'announcements', label: en ? 'Announcements' : 'お知らせ', icon: Megaphone },
+    { id: 'greetings', label: en ? 'Greetings' : '挨拶', icon: Users },
+    { id: 'info', label: en ? 'Festival Info' : '開催情報', icon: Info },
+    { id: 'projects', label: en ? 'Class Projects' : 'クラス企画', icon: Layers },
+    { id: 'schedules', label: en ? 'Timetable' : 'タイムテーブル', icon: Calendar },
+    { id: 'cloud', label: en ? 'Cloudflare' : 'Cloudflare 保存', icon: CloudUpload },
+    { id: 'settings', label: en ? 'Settings' : '設定', icon: Settings },
+  ];
+
+  const labelCls = 'block text-[11px] font-bold text-slate-600 mb-1';
+  const inputCls =
+    'w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600';
+
   return (
-    <div className="space-y-6 pb-20">
-      <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/90 text-slate-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-2xs">
+    <div className="space-y-5 pb-20">
+      <div className="p-5 sm:p-6 rounded-2xl bg-emerald-950 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
         <div className="space-y-1">
-          <div className="flex items-center space-x-2">
-            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1">
-              <Unlock className="w-3 h-3 text-emerald-600" />
-              {language === 'en' ? 'Admin Mode Active' : '管理者モード有効'}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1">
+              <Unlock className="w-3 h-3" />
+              {en ? 'Admin Mode Active' : '管理者モード有効'}
             </span>
-            <span className="text-xs text-slate-500 font-medium">{language === 'en' ? '2026 Seikyo High School Festival' : '2026 清教学園高校文化祭'}</span>
+            <span className="text-xs text-emerald-100/80 font-medium">
+              {en ? '2026 Seikyo High School Festival' : '2026 清教学園高校文化祭'}
+            </span>
           </div>
-          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
-            {language === 'en' ? 'Event Information Management Panel' : 'イベント情報 総合更新パネル'}
+          <h1 className="text-lg sm:text-xl font-bold tracking-tight">
+            {en ? 'Event Information Management Panel' : 'イベント情報 総合更新パネル'}
           </h1>
+          <p className="text-[11px] text-emerald-100/70 flex items-center gap-1">
+            <Clock className="w-3 h-3" />
+            {en ? 'Last cloud update: ' : 'クラウド最終更新: '}
+            {formatIso(lastUpdated)}
+          </p>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center gap-2">
+          {dirty && (
+            <span className="text-[11px] font-bold bg-amber-400 text-amber-950 px-2.5 py-1 rounded-full">
+              {en ? 'Unsaved changes' : '未保存の変更あり'}
+            </span>
+          )}
           <button
+            type="button"
             onClick={() => {
               setAdminToken(null);
               setIsAdminLoggedIn(false);
             }}
-            className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xs bg-white/10 hover:bg-white/20 text-white text-xs font-medium transition-colors border border-white/20 cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors border border-white/20 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>{language === 'en' ? 'Logout' : 'ログアウト'}</span>
+            <span>{en ? 'Logout' : 'ログアウト'}</span>
           </button>
         </div>
       </div>
 
-      {saveSuccessMsg && (
-        <div className="p-4 rounded-xs bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold text-sm flex items-center space-x-2 animate-in fade-in duration-150">
-          <Check className="w-5 h-5 text-emerald-600" />
-          <span>{saveSuccessMsg}</span>
+      {toast && (
+        <div
+          className={`p-3.5 rounded-lg border font-bold text-sm flex items-center gap-2 ${
+            toast.type === 'ok'
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+              : 'bg-rose-50 border-rose-300 text-rose-900'
+          }`}
+        >
+          {toast.type === 'ok' ? <Check className="w-5 h-5 shrink-0" /> : <AlertCircle className="w-5 h-5 shrink-0" />}
+          <span>{toast.text}</span>
         </div>
       )}
 
-      <div className="flex p-1.5 bg-slate-100 rounded-xs space-x-1 overflow-x-auto text-xs font-bold">
-        {[
-          { id: 'announcements', label: language === 'en' ? 'Announcements Portal' : 'お知らせ配信ポータル', icon: Megaphone },
-          { id: 'projects', label: language === 'en' ? 'Class Projects' : 'クラス企画一覧', icon: Layers },
-          { id: 'schedules', label: language === 'en' ? 'Schedule Overview' : 'スケジュール', icon: Calendar },
-          { id: 'cloud', label: language === 'en' ? 'Cloudflare Storage' : 'Cloudflare 保存', icon: CloudUpload },
-          { id: 'settings', label: language === 'en' ? 'System Reset' : 'システム設定・初期化', icon: Settings },
-        ].map((tab) => {
+      <div className="flex p-1.5 bg-slate-100 rounded-xl space-x-1 overflow-x-auto text-xs font-bold">
+        {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`px-3.5 py-2 rounded-xs flex items-center space-x-1.5 shrink-0 transition-all cursor-pointer ${
-                isActive
-                  ? 'bg-white text-emerald-950 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-3.5 py-2 rounded-lg flex items-center gap-1.5 shrink-0 transition-all cursor-pointer ${
+                isActive ? 'bg-white text-emerald-950 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -239,293 +461,549 @@ export const AdminView: React.FC<AdminViewProps> = ({
         })}
       </div>
 
-      {activeTab === "announcements" && (
-        <div className="space-y-6">
-          <div className="p-6 rounded-2xl bg-amber-50/60 border border-amber-200/80 shadow-2xs space-y-4">
+      {activeTab === 'announcements' && (
+        <div className="space-y-5">
+          <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center space-x-3">
-                <div className="p-3 bg-amber-500 text-white rounded-xs shadow-md">
-                  <Megaphone className="w-6 h-6" />
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-amber-500 text-white rounded-lg">
+                  <Megaphone className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="flex items-center space-x-2">
-                    <span className="bg-amber-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider">
-                      {language === 'en' ? 'Official Portal' : '公式 配信システム'}
-                    </span>
-                    <span className="text-xs font-bold text-amber-900">Google Apps Script</span>
-                  </div>
-                  <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight mt-0.5">
-                    {language === 'en' ? 'Announcements & News Flash Portal' : 'お知らせ・緊急速報 配信ポータル'}
+                  <h2 className="text-base font-bold text-slate-900">
+                    {en ? `Announcements (${formData.announcements.length})` : `お知らせ (${formData.announcements.length}件)`}
                   </h2>
+                  <p className="text-xs text-slate-500">
+                    {en
+                      ? 'Add, edit, pin or delete announcements, then press Save.'
+                      : 'お知らせの追加・編集・固定・削除ができます。編集後は「保存」を押してください。'}
+                  </p>
                 </div>
               </div>
-
-              <div className="flex items-center gap-2">
-                <a
-                  href={ANNOUNCEMENT_PORTAL_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center space-x-1.5 px-4 py-2.5 rounded-xs bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>{language === 'en' ? 'Open Portal' : '配信サイトを開く'}</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(ANNOUNCEMENT_PORTAL_URL);
-                    setCopiedPortalUrl(true);
-                    setTimeout(() => setCopiedPortalUrl(false), 2500);
-                  }}
-                  className="inline-flex items-center space-x-1.5 px-3 py-2.5 rounded-xs bg-white hover:bg-slate-50 active:scale-95 text-slate-700 font-bold text-xs border border-slate-300 shadow-xs transition-all cursor-pointer"
+                  onClick={addAnnouncement}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
                 >
-                  {copiedPortalUrl ? (
-                    <>
-                      <Check className="w-4 h-4 text-emerald-600" />
-                      <span className="text-emerald-700">{language === 'en' ? 'Copied' : 'コピー完了'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4 text-slate-500" />
-                      <span>{language === 'en' ? 'Copy URL' : 'URLコピー'}</span>
-                    </>
-                  )}
+                  <Plus className="w-4 h-4" />
+                  <span>{en ? 'New Announcement' : 'お知らせを追加'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveAnnouncements}
+                  disabled={busy}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-900 hover:bg-emerald-950 disabled:opacity-60 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{busy ? (en ? 'Saving...' : '保存中...') : en ? 'Save' : '保存'}</span>
                 </button>
               </div>
             </div>
 
-            <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-              {language === 'en' 
-                ? 'Send announcements through this Google Apps Script Web App. Messages will instantly synchronize across all attendee devices.' 
-                : 'このサイト（Google Apps Script Web App）からお知らせを送信・配信してください。送信された速報やお知らせは、全生徒・来場者の鑑賞ガイド画面へ即時に自動同期されます。'}
-            </p>
-
-            <div className="p-3 bg-slate-900 rounded-xs border border-slate-800 text-sky-300 font-mono text-xs break-all flex items-center justify-between gap-3">
-              <span className="truncate">{ANNOUNCEMENT_PORTAL_URL}</span>
+            <div className="flex flex-wrap items-center gap-2 p-3 bg-amber-50/70 border border-amber-200 rounded-lg text-xs">
+              <span className="font-bold text-amber-900">{en ? 'Bulk broadcast portal:' : '一括配信ポータル:'}</span>
               <a
                 href={ANNOUNCEMENT_PORTAL_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-amber-400 hover:text-amber-300 underline shrink-0 text-xs font-sans font-bold flex items-center gap-1"
+                className="inline-flex items-center gap-1 text-amber-800 hover:text-amber-950 underline font-bold"
               >
-                <span>{language === 'en' ? 'Direct Access' : '直接アクセス'}</span>
+                <span>{en ? 'Open Portal' : '配信サイトを開く'}</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(ANNOUNCEMENT_PORTAL_URL);
+                  setCopiedPortalUrl(true);
+                  setTimeout(() => setCopiedPortalUrl(false), 2500);
+                }}
+                className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 font-bold cursor-pointer"
+              >
+                {copiedPortalUrl ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedPortalUrl ? (en ? 'Copied' : 'コピー完了') : en ? 'Copy URL' : 'URLコピー'}</span>
+              </button>
             </div>
-          </div>
 
-          <div className="p-6 rounded-xs bg-white border border-slate-200 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 flex items-center space-x-2">
-                  <Radio className="w-4 h-4 text-emerald-600" />
-                  <span>{language === 'en' ? `Active Announcements (${(formData?.announcements || []).length})` : `現在配信中のお知らせ一覧 (${(formData?.announcements || []).length}件)`}</span>
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {language === 'en' ? 'Currently published announcements' : 'アプリ上で全校生徒・来場者に公開されているお知らせです'}
+            {formData.announcements.length === 0 ? (
+              <div className="p-8 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-2">
+                <Radio className="w-6 h-6 text-slate-400 mx-auto" />
+                <p className="text-xs text-slate-500">
+                  {en ? 'No announcements. Press New Announcement to add one.' : 'お知らせはありません。「お知らせを追加」から作成できます。'}
                 </p>
-              </div>
-            </div>
-
-            {(formData?.announcements || []).length === 0 ? (
-              <div className="p-6 rounded-xs bg-slate-50 border border-slate-200 text-center text-xs text-slate-500">
-                {language === 'en' ? 'No active announcements.' : '現在配信中のお知らせはありません。上の配信ポータルから送信してください。'}
               </div>
             ) : (
               <div className="space-y-3">
-                {(formData?.announcements || []).map((ann) => (
-                  <div
-                    key={ann.id}
-                    className={`p-4 rounded-xs border transition-all ${
-                      ann.isPinned
-                        ? 'bg-amber-50/60 border-amber-300 shadow-xs'
-                        : 'bg-slate-50/70 border-slate-200'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                      <div className="flex items-center space-x-2">
-                        <span
-                          className={`text-[11px] font-bold px-2 py-0.5 rounded ${
-                            ann.category === '重要'
-                              ? 'bg-rose-500 text-white'
-                              : ann.category === '混雑情報'
-                              ? 'bg-amber-500 text-white'
-                              : 'bg-emerald-100 text-emerald-800'
-                          }`}
-                        >
-                          {ann.category}
-                        </span>
-                        <span className="text-xs text-slate-500">{ann.timestamp}</span>
-                        {ann.isPinned && (
-                          <span className="text-[10px] font-bold bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full">
-                            {language === 'en' ? 'Pinned' : '最上部固定中'}
-                          </span>
-                        )}
-                      </div>
+                {formData.announcements.map((ann) => {
+                  const isEditing = editingAnnId === ann.id;
+                  return (
+                    <div
+                      key={ann.id}
+                      className={`rounded-xl border ${
+                        ann.isPinned ? 'bg-amber-50/60 border-amber-300' : 'bg-slate-50/70 border-slate-200'
+                      }`}
+                    >
+                      {isEditing ? (
+                        <div className="p-4 space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className={labelCls}>{en ? 'Category' : '分類'}</label>
+                              <select
+                                value={ann.category}
+                                onChange={(e) => updateAnnouncement(ann.id, { category: e.target.value as Announcement['category'] })}
+                                className={inputCls}
+                              >
+                                {CATEGORIES.map((c) => (
+                                  <option key={c} value={c}>
+                                    {c}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className={labelCls}>{en ? 'Date and time' : '日時'}</label>
+                              <input
+                                value={ann.timestamp}
+                                onChange={(e) => updateAnnouncement(ann.id, { timestamp: e.target.value })}
+                                className={inputCls}
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className={labelCls}>{en ? 'Title' : 'タイトル'}</label>
+                            <input
+                              value={ann.title}
+                              onChange={(e) => updateAnnouncement(ann.id, { title: e.target.value })}
+                              placeholder={en ? 'Enter a short title...' : '短いタイトルを入力...'}
+                              className={inputCls}
+                            />
+                          </div>
+                          <div>
+                            <label className={labelCls}>{en ? 'Message' : '内容'}</label>
+                            <textarea
+                              value={ann.content}
+                              onChange={(e) => updateAnnouncement(ann.id, { content: e.target.value })}
+                              rows={3}
+                              placeholder={en ? 'Enter the message...' : 'お知らせの本文を入力...'}
+                              className={inputCls}
+                            />
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={!!ann.isPinned}
+                                onChange={(e) => updateAnnouncement(ann.id, { isPinned: e.target.checked })}
+                                className="w-4 h-4 accent-emerald-700"
+                              />
+                              <span>{en ? 'Pin to top' : '最上部に固定する'}</span>
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => removeAnnouncement(ann.id)}
+                                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-rose-300 text-rose-700 bg-rose-50 hover:bg-rose-100 text-xs font-bold cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>{en ? 'Delete' : '削除'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingAnnId(null)}
+                                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg bg-emerald-900 hover:bg-emerald-950 text-white text-xs font-bold cursor-pointer"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                <span>{en ? 'Done' : '編集を完了'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`text-[11px] font-bold px-2 py-0.5 rounded ${
+                                  ann.category === '重要'
+                                    ? 'bg-rose-500 text-white'
+                                    : ann.category === '混雑情報'
+                                    ? 'bg-amber-500 text-white'
+                                    : 'bg-emerald-100 text-emerald-800'
+                                }`}
+                              >
+                                {ann.category}
+                              </span>
+                              <span className="text-xs text-slate-500">{ann.timestamp}</span>
+                              {ann.isPinned && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full">
+                                  <Pin className="w-3 h-3" />
+                                  {en ? 'Pinned' : '最上部固定中'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => updateAnnouncement(ann.id, { isPinned: !ann.isPinned })}
+                                title={en ? 'Pin or unpin' : '固定を切り替え'}
+                                className="p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 cursor-pointer"
+                              >
+                                <Pin className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingAnnId(ann.id)}
+                                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                <span>{en ? 'Edit' : '編集'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeAnnouncement(ann.id)}
+                                className="p-2 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                          <h4 className="text-sm font-bold text-slate-900 mt-2">
+                            {ann.title || (en ? '(No title)' : '（タイトルなし）')}
+                          </h4>
+                          <p className="text-xs text-slate-600 mt-1 whitespace-pre-wrap leading-relaxed">
+                            {ann.content || (en ? '(No message)' : '（内容なし）')}
+                          </p>
+                        </div>
+                      )}
                     </div>
-
-                    <h4 className="text-sm font-bold text-slate-900">{ann.title}</h4>
-                    <p className="text-xs text-slate-600 mt-1 whitespace-pre-wrap leading-relaxed">
-                      {ann.content}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {activeTab === 'projects' && (
-        <div className="space-y-6">
-          <div className="p-4 sm:p-5 rounded-xs bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-2">
-            <div className="flex items-center space-x-2 font-bold text-sm">
-              <Activity className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>{language === 'en' ? 'Class Project GAS Portal Links' : 'クラス企画・各クラス専用GAS編集画面リンク一覧'}</span>
+      {activeTab === 'greetings' && (
+        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 bg-emerald-800 text-white rounded-lg">
+                <Users className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  {en ? `Greetings (${formData.greetings.length})` : `挨拶 (${formData.greetings.length}件)`}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {en ? 'Edit the greetings shown on the site.' : 'サイトに表示される挨拶を編集できます。'}
+                </p>
+              </div>
             </div>
-            <p className="text-[11px] text-slate-600 leading-relaxed">
-              {language === 'en'
-                ? 'Organized by grade (1st and 2nd years). Click the corresponding button to open the designated GAS update portal in a new tab.'
-                : 'ガイド目次と同様に高1・高2の各クラスごとに整理しています。各クラスの「〇〇のGASを開く」ボタンをクリックすると、対応するクラスコード（1A〜2K）がセットされたGAS入力ページが別タブで開きます。'}
-            </p>
+            <button
+              type="button"
+              onClick={handleSaveGreetings}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-900 hover:bg-emerald-950 disabled:opacity-60 text-white font-bold text-xs shadow-xs cursor-pointer"
+            >
+              <Save className="w-4 h-4" />
+              <span>{busy ? (en ? 'Saving...' : '保存中...') : en ? 'Save Greetings' : '挨拶を保存'}</span>
+            </button>
           </div>
 
-          {(['1年', '2年'] as const).map((gradeName) => {
-            const gradeProjects = (formData?.projects || []).filter(p => p.grade === gradeName);
-            if (gradeProjects.length === 0) return null;
-
-            return (
-              <div key={gradeName} className="space-y-3">
-                <div className="flex items-center space-x-2 border-b border-slate-200 pb-2">
-                  <span className="px-3 py-1 rounded-xs bg-emerald-900 text-white font-black text-xs">
-                    {gradeName === '1年' 
-                      ? (language === 'en' ? 'Grade 1 (1A - 1J)' : '高校1年生 (1A〜1J)') 
-                      : (language === 'en' ? 'Grade 2 (2A - 2K)' : '高校2年生 (2A〜2K)')}
-                  </span>
-                  <span className="text-xs text-slate-500 font-medium">
-                    {language === 'en' ? `${gradeProjects.length} classes` : `全${gradeProjects.length}クラス`}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {gradeProjects.map((proj) => {
-                    const idMatch = proj.id.match(/p-([12])([a-k])/i);
-                    let classCode = '1A';
-                    if (idMatch) {
-                      classCode = `${idMatch[1]}${idMatch[2].toUpperCase()}`;
-                    } else {
-                      const gradeNum = proj.grade.includes('2') ? '2' : '1';
-                      const letterMatch = proj.classNumber.match(/([A-K])/i);
-                      const letter = letterMatch ? letterMatch[1].toUpperCase() : 'A';
-                      classCode = `${gradeNum}${letter}`;
-                    }
-
-                    return (
-                      <div
-                        key={proj.id}
-                        className="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-2 hover:border-emerald-300 transition-colors flex flex-col justify-between"
-                      >
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <span className="bg-emerald-900 text-white text-xs font-bold px-2.5 py-1 rounded-lg">
-                              {proj.classNumber}
-                            </span>
-                            <span className="text-[10px] font-mono bg-slate-100 px-2 py-0.5 rounded text-slate-600">
-                              {classCode}
-                            </span>
-                          </div>
-                          <h3 className="text-sm font-bold text-slate-900 line-clamp-1">{proj.title}</h3>
-                          <p className="text-[11px] text-slate-500">📍 {proj.location}</p>
+          <div className="space-y-3">
+            {formData.greetings.map((g) => {
+              const isEditing = editingGreetingId === g.id;
+              return (
+                <div key={g.id} className="rounded-xl border border-slate-200 bg-slate-50/70">
+                  <div className="p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-emerald-800">{g.role}</div>
+                      <div className="text-sm font-bold text-slate-900 truncate">{g.name || (en ? '(No name)' : '（氏名なし）')}</div>
+                      <div className="text-xs text-slate-500 truncate">{g.themeTitle}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingGreetingId(isEditing ? null : g.id)}
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shrink-0 cursor-pointer"
+                    >
+                      {isEditing ? <X className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
+                      <span>{isEditing ? (en ? 'Close' : '閉じる') : en ? 'Edit' : '編集'}</span>
+                    </button>
+                  </div>
+                  {isEditing && (
+                    <div className="p-4 pt-0 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className={labelCls}>{en ? 'Role' : '役職'}</label>
+                          <input value={g.role} onChange={(e) => updateGreeting(g.id, { role: e.target.value })} className={inputCls} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>{en ? 'Name' : '氏名'}</label>
+                          <input value={g.name} onChange={(e) => updateGreeting(g.id, { name: e.target.value })} className={inputCls} />
                         </div>
                       </div>
-                    );
-                  })}
+                      <div>
+                        <label className={labelCls}>{en ? 'Heading' : 'タイトル'}</label>
+                        <input value={g.themeTitle} onChange={(e) => updateGreeting(g.id, { themeTitle: e.target.value })} className={inputCls} />
+                      </div>
+                      <div>
+                        <label className={labelCls}>{en ? 'Message' : '本文'}</label>
+                        <textarea value={g.message} onChange={(e) => updateGreeting(g.id, { message: e.target.value })} rows={5} className={inputCls} />
+                      </div>
+                      <div>
+                        <label className={labelCls}>{en ? 'Note' : '補足'}</label>
+                        <input value={g.profileNote || ''} onChange={(e) => updateGreeting(g.id, { profileNote: e.target.value })} className={inputCls} />
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'info' && (
+        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-slate-800 text-white rounded-lg">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">{en ? 'Festival Info' : '開催情報'}</h2>
+              <p className="text-xs text-slate-500">
+                {en ? 'Title, theme and dates shown on the home page.' : 'ホーム画面に表示される文化祭名・テーマ・会期です。'}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <label className={labelCls}>{en ? 'Festival name' : '文化祭名'}</label>
+              <input
+                value={formData.festivalTitle}
+                onChange={(e) => setFormData((prev) => ({ ...prev, festivalTitle: e.target.value }))}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>{en ? 'Theme' : 'テーマ'}</label>
+              <input
+                value={formData.festivalTheme}
+                onChange={(e) => setFormData((prev) => ({ ...prev, festivalTheme: e.target.value }))}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>{en ? 'Dates' : '会期'}</label>
+              <input
+                value={formData.dates}
+                onChange={(e) => setFormData((prev) => ({ ...prev, dates: e.target.value }))}
+                className={inputCls}
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSaveInfo}
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-emerald-900 hover:bg-emerald-950 disabled:opacity-60 text-white font-bold text-xs shadow-xs cursor-pointer"
+          >
+            <Save className="w-4 h-4" />
+            <span>{busy ? (en ? 'Saving...' : '保存中...') : en ? 'Save Festival Info' : '開催情報を保存'}</span>
+          </button>
+        </div>
+      )}
+
+      {activeTab === 'projects' && (
+        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-emerald-800 text-white rounded-lg">
+              <Layers className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                {en ? `Class Projects (${formData.projects.length})` : `クラス企画 (${formData.projects.length}件)`}
+              </h2>
+              <p className="text-xs text-slate-500">
+                {en
+                  ? 'Read-only list. Edit projects in the spreadsheet or GAS portal.'
+                  : '一覧の確認用です。企画の編集はスプレッドシートまたは配信ポータルから行います。'}
+              </p>
+            </div>
+          </div>
+
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              value={projectQuery}
+              onChange={(e) => setProjectQuery(e.target.value)}
+              placeholder={en ? 'Search by class, title, category, location...' : 'クラス・企画名・カテゴリ・会場で検索...'}
+              className={`${inputCls} pl-9`}
+            />
+          </div>
+
+          <p className="text-[11px] text-slate-500">
+            {en ? `${filteredProjects.length} results` : `${filteredProjects.length}件が一致`}
+          </p>
+
+          {filteredProjects.length === 0 ? (
+            <div className="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500">
+              {en ? 'No projects match your search.' : '条件に一致する企画がありません。'}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {filteredProjects.map((proj) => (
+                <div key={proj.id} className="p-4 rounded-xl bg-slate-50/70 border border-slate-200 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="bg-emerald-900 text-white text-xs font-bold px-2.5 py-1 rounded-lg">{proj.classNumber}</span>
+                    <span className="text-[10px] bg-white border border-slate-200 px-2 py-0.5 rounded text-slate-600">{proj.category}</span>
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900 line-clamp-1">{proj.title}</h3>
+                  <p className="text-[11px] text-slate-500 line-clamp-1">{proj.catchphrase}</p>
+                  <p className="text-[11px] text-slate-600">
+                    {proj.building} {proj.floor} {proj.location}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {activeTab === 'schedules' && (
-        <div className="space-y-4">
-          <h3 className="text-sm font-bold text-slate-700">
-            {language === 'en' ? 'Registered Timetable Schedule' : '登録済みスケジュール一覧'}
-          </h3>
-          <div className="space-y-2.5">
-            {(formData?.schedules?.length ? formData.schedules : INITIAL_APP_DATA.schedules).map((sch) => (
-              <div
-                key={sch.id}
-                className="p-3.5 rounded-xs bg-white border border-slate-200 flex items-center justify-between gap-3 text-xs"
-              >
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <span className="font-bold text-sky-900 bg-sky-100 px-2 py-0.5 rounded">
-                      {sch.day} {sch.startTime}〜{sch.endTime}
-                    </span>
-                    <span className="font-bold text-slate-800">{sch.title}</span>
-                  </div>
-                  <p className="text-slate-500 mt-1">
-                    {language === 'en' ? `Performer: ${sch.performer}` : `出演: ${sch.performer}`} | 📍 {sch.venue}
-                  </p>
-                </div>
-                <span className="bg-slate-100 px-2 py-1 rounded text-slate-600 font-medium">
-                  {sch.category}
-                </span>
+        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 bg-sky-700 text-white rounded-lg">
+                <Calendar className="w-5 h-5" />
               </div>
-            ))}
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  {en ? `Timetable (${formData.schedules.length})` : `タイムテーブル (${formData.schedules.length}件)`}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {en ? 'Read-only list of stage programs.' : 'ステージ企画の一覧確認用です。'}
+                </p>
+              </div>
+            </div>
+            <div className="flex p-1 bg-slate-100 rounded-lg gap-1 text-xs font-bold">
+              {(['all', 'Day1', 'Day2', '両日'] as const).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setScheduleDay(d)}
+                  className={`px-3 py-1.5 rounded-md cursor-pointer ${
+                    scheduleDay === d ? 'bg-white text-emerald-950 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {d === 'all' ? (en ? 'All' : 'すべて') : d}
+                </button>
+              ))}
+            </div>
           </div>
+
+          {filteredSchedules.length === 0 ? (
+            <div className="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500">
+              {en ? 'No programs for this filter.' : 'この条件の演目はありません。'}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredSchedules.map((sch) => (
+                <div key={sch.id} className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-sky-900 bg-sky-100 px-2 py-0.5 rounded">
+                        {sch.day} {sch.startTime}〜{sch.endTime}
+                      </span>
+                      <span className="font-bold text-slate-800">{sch.title}</span>
+                      {sch.isImportant && (
+                        <span className="text-[10px] font-bold bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded">
+                          {en ? 'Important' : '重要'}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-slate-500 mt-1 truncate">
+                      {en ? `Performer: ${sch.performer}` : `出演: ${sch.performer}`} | 会場: {sch.venue}
+                    </p>
+                  </div>
+                  <span className="bg-white border border-slate-200 px-2 py-1 rounded text-slate-600 font-medium shrink-0">{sch.category}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {activeTab === 'cloud' && (
         <div className="space-y-4">
-          <div className="p-6 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 shadow-2xs space-y-4">
-            <div className="flex items-center space-x-3">
-              <div className="p-3 bg-emerald-800 text-white rounded-xs shadow-md">
-                <CloudUpload className="w-6 h-6" />
+          <div className="p-5 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 shadow-xs space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 bg-emerald-800 text-white rounded-lg">
+                <CloudUpload className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
-                  {language === 'en' ? 'Cloudflare Content Storage' : 'Cloudflare データ保存'}
-                </h2>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  {language === 'en'
-                    ? 'Publish projects, timetable and announcements from Cloudflare D1 instead of Google Sheets.'
-                    : 'クラス企画・タイムテーブル・お知らせを Google スプレッドシートではなく Cloudflare D1 から配信します。'}
+                <h2 className="text-base font-bold text-slate-900">{en ? 'Cloudflare Content Storage' : 'Cloudflare データ保存'}</h2>
+                <p className="text-xs text-slate-600">
+                  {en
+                    ? 'Publish content from Cloudflare D1 instead of Google Sheets.'
+                    : 'お知らせ・挨拶・開催情報・企画を Cloudflare D1 から配信します。'}
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div className="p-3 bg-white border border-emerald-200 rounded-xl">
-                <div className="text-[10px] font-bold text-slate-500">{language === 'en' ? 'Projects' : 'クラス企画'}</div>
-                <div className="text-xl font-bold text-emerald-900">{(formData?.projects || []).length}</div>
+                <div className="text-[10px] font-bold text-slate-500">{en ? 'Announcements' : 'お知らせ'}</div>
+                <div className="text-xl font-bold text-emerald-900">{formData.announcements.length}</div>
               </div>
               <div className="p-3 bg-white border border-emerald-200 rounded-xl">
-                <div className="text-[10px] font-bold text-slate-500">{language === 'en' ? 'Timetable' : 'タイムテーブル'}</div>
-                <div className="text-xl font-bold text-emerald-900">{(formData?.schedules || []).length}</div>
+                <div className="text-[10px] font-bold text-slate-500">{en ? 'Greetings' : '挨拶'}</div>
+                <div className="text-xl font-bold text-emerald-900">{formData.greetings.length}</div>
               </div>
               <div className="p-3 bg-white border border-emerald-200 rounded-xl">
-                <div className="text-[10px] font-bold text-slate-500">{language === 'en' ? 'News' : 'お知らせ'}</div>
-                <div className="text-xl font-bold text-emerald-900">{(formData?.announcements || []).length}</div>
+                <div className="text-[10px] font-bold text-slate-500">{en ? 'Projects' : 'クラス企画'}</div>
+                <div className="text-xl font-bold text-emerald-900">{formData.projects.length}</div>
+              </div>
+              <div className="p-3 bg-white border border-emerald-200 rounded-xl">
+                <div className="text-[10px] font-bold text-slate-500">{en ? 'Timetable' : 'タイムテーブル'}</div>
+                <div className="text-xl font-bold text-emerald-900">{formData.schedules.length}</div>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => handleCloudSave()}
-                className="inline-flex items-center space-x-1.5 px-4 py-2.5 rounded-xs bg-emerald-900 hover:bg-emerald-950 active:scale-95 text-white font-bold text-xs shadow-sm transition-all cursor-pointer"
+                onClick={handleSaveAll}
+                disabled={busy}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-emerald-900 hover:bg-emerald-950 disabled:opacity-60 text-white font-bold text-xs shadow-sm transition-all cursor-pointer"
               >
                 <CloudUpload className="w-4 h-4" />
-                <span>{language === 'en' ? 'Publish Current Data' : '現在のデータをクラウドに保存'}</span>
+                <span>{busy ? (en ? 'Saving...' : '保存中...') : en ? 'Save All Changes' : '変更をすべて保存'}</span>
               </button>
-
-              <label className="inline-flex items-center space-x-1.5 px-4 py-2.5 rounded-xs bg-white hover:bg-slate-50 active:scale-95 text-slate-700 font-bold text-xs border border-slate-300 shadow-xs transition-all cursor-pointer">
-                <span>{language === 'en' ? 'Import JSON & Publish' : 'JSONを読み込んで保存'}</span>
+              <button
+                type="button"
+                onClick={handlePullCloud}
+                disabled={busy}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-700 font-bold text-xs border border-slate-300 shadow-xs transition-all cursor-pointer"
+              >
+                <RefreshCw className={`w-4 h-4 ${busy ? 'animate-spin' : ''}`} />
+                <span>{en ? 'Reload from Cloudflare' : 'クラウドから最新を読み込む'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleJsonExport}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-300 shadow-xs transition-all cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>{en ? 'Export JSON' : 'JSONを書き出す'}</span>
+              </button>
+              <label className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-300 shadow-xs transition-all cursor-pointer">
+                <Upload className="w-4 h-4" />
+                <span>{en ? 'Import JSON' : 'JSONを読み込む'}</span>
                 <input
                   type="file"
                   accept="application/json"
@@ -542,39 +1020,38 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </div>
 
             {cloudStatus && (
-              <p className="text-xs font-bold text-emerald-900 bg-white border border-emerald-200 rounded-lg px-3 py-2">
-                {cloudStatus}
-              </p>
+              <p className="text-xs font-bold text-emerald-900 bg-white border border-emerald-200 rounded-lg px-3 py-2">{cloudStatus}</p>
             )}
 
             <p className="text-[11px] text-slate-600 leading-relaxed">
-              {language === 'en'
-                ? 'Data is stored in the D1 binding DB. Live congestion is read from the congestion document, and visitors fall back to bundled defaults when the API is unreachable.'
-                : 'データは D1 バインディング（DB）に保存されます。混雑状況は congestion ドキュメントから配信され、APIに接続できない場合はアプリ内の初期データにフォールバックします。'}
+              {en
+                ? 'Saving only sends the section you edited. Other sections in D1 stay unchanged. Import JSON loads the file into the form first; press Save to publish it.'
+                : '保存は編集した項目だけを送ります。D1 のほかの項目はそのまま残ります。JSON の読み込みはフォームに入るだけです。「保存」を押すと公開されます。'}
             </p>
           </div>
         </div>
       )}
 
       {activeTab === 'settings' && (
-        <div className="p-6 rounded-xs bg-white border border-slate-200 shadow-xs space-y-4">
+        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-4">
           <div className="space-y-3">
-            <h3 className="text-sm font-bold text-slate-900">{language === 'en' ? 'Reset Data' : 'データ初期化'}</h3>
+            <h3 className="text-sm font-bold text-slate-900">{en ? 'Reset Local Cache' : 'この端末のキャッシュを初期化'}</h3>
             <p className="text-xs text-slate-500">
-              {language === 'en' 
-                ? 'Restore local cached data back to default festival preset.' 
-                : 'ブラウザ内の変更キャッシュを初期化し、文化祭公式プリセットデータに戻します。'}
+              {en
+                ? 'Restore the browser cache to the default festival preset. Cloudflare D1 data is not changed.'
+                : 'このブラウザ内のキャッシュを初期データに戻します。Cloudflare D1 のデータは変わりません。'}
             </p>
             <button
+              type="button"
               onClick={() => {
-                if (confirm(language === 'en' ? 'Reset all changes back to initial state?' : 'すべての変更をリセットして初期データに戻しますか？')) {
+                if (confirm(en ? 'Reset local cache back to initial data?' : 'この端末のキャッシュを初期データに戻しますか？')) {
                   onResetData();
-                  showNotification(language === 'en' ? 'Reset to initial data' : '初期データにリセットしました');
+                  showToast('ok', en ? 'Reset to initial data' : '初期データにリセットしました');
                 }
               }}
-              className="px-4 py-2 rounded-xs border border-rose-300 text-rose-700 bg-rose-50 hover:bg-rose-100 text-xs font-bold transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-lg border border-rose-300 text-rose-700 bg-rose-50 hover:bg-rose-100 text-xs font-bold transition-colors cursor-pointer"
             >
-              {language === 'en' ? 'Restore Initial Preset' : '初期データに復元'}
+              {en ? 'Restore Initial Preset' : '初期データに復元'}
             </button>
           </div>
         </div>

@@ -147,7 +147,7 @@ export async function loginAdmin(password: string): Promise<{ success: boolean; 
   }
 }
 
-export async function saveCloudContent(data: AppDataState, token: string): Promise<CloudResult> {
+export async function saveCloudContent(data: Partial<AppDataState>, token: string): Promise<CloudResult> {
   try {
     const response = await fetch('/api/content', {
       method: 'PUT',
