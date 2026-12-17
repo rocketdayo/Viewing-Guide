@@ -556,6 +556,7 @@ export default function App() {
                 <ScheduleView 
                   schedules={appData?.schedules?.length ? appData.schedules : INITIAL_APP_DATA.schedules}
                   onNavigate={handleNavigate}
+                  siteTexts={appData?.siteTexts}
                 />
               )}
               
@@ -661,6 +662,7 @@ export default function App() {
           isBookmarked={(bookmarks || []).includes(selectedProject.id)}
           onToggleBookmark={handleToggleBookmark}
           onNavigateToCongestion={() => handleNavigate('congestion')}
+          siteTexts={appData?.siteTexts}
         />
       )}
     </div>

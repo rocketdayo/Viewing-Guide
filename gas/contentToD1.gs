@@ -9,7 +9,8 @@ const CW_TABS = {
   projects: 'クラス企画',
   stage: 'ステージ企画',
   special: '特設企画',
-  faq: 'FAQ'
+  faq: 'FAQ',
+  yearSettings: '年次設定'
 };
 
 const CW_HEADERS = {
@@ -39,7 +40,8 @@ const CW_HEADERS = {
   ],
   stage: ['日程', '開始', '終了', '演目', '出演', '種別', '会場', '舞台位置', '分類', '説明', '画像', '重要', '公開'],
   special: ['区分', '名称', '日付', '開始', '終了', '場所', '主催', '対象', '内容', '補足'],
-  faq: ['分類', '質問', '回答', '質問(英語)', '回答(英語)', 'タグ']
+  faq: ['分類', '質問', '回答', '質問(英語)', '回答(英語)', 'タグ'],
+  yearSettings: ['項目', '値', 'メモ']
 };
 
 const CW_SPECIAL_KINDS = {
@@ -51,6 +53,17 @@ const CW_SPECIAL_KINDS = {
 };
 
 const CW_BUILDINGS = ['C棟', 'M棟', '本館', '新館', '特別棟', 'チャペル', '体育館', '中庭・屋外', '食堂', 'カフェテリア', 'キャンパス前・屋外'];
+
+const CW_YEAR_KEYS = {
+  '年度表示': 'headerYear',
+  'タイムテーブル 1日目の表示': 'day1Label',
+  'タイムテーブル 2日目の表示': 'day2Label',
+  'タイムテーブル 両日の表示': 'bothDaysLabel',
+  '校内ツアーの日付表示': 'tourDate',
+  '同窓会企画の日付表示': 'alumniDate',
+  'スタンプラリーの日付表示': 'stampDate',
+  '共有文の文化祭名': 'shareFestival'
+};
 
 function cwSetupWorkbook() {
   const props = PropertiesService.getScriptProperties();
@@ -86,6 +99,7 @@ function cwSetupWorkbook() {
 function cwSyncContentToD1() {
   const book = cwOpenBook();
   Object.keys(CW_TABS).forEach(function (key) {
+    if (key === 'yearSettings') return;
     if (!book.getSheetByName(CW_TABS[key])) {
       throw new Error(CW_TABS[key] + ' タブが見つかりません。タブ名を変えたり消したりしないでください');
     }
@@ -97,6 +111,7 @@ function cwSyncContentToD1() {
   const schedules = cwReadStage(book, settings);
   const specialEvents = cwReadSpecial(book);
   const faq = cwReadFaq(book);
+  const siteTexts = cwReadYearSettings(book);
 
   const payload = {};
   const year = Number(settings['年度']);
@@ -110,11 +125,12 @@ function cwSyncContentToD1() {
   payload.schedules = schedules;
   payload.specialEvents = specialEvents;
   payload.faq = faq;
+  payload.siteTexts = siteTexts;
 
   const updatedAt = cwPutContent(payload);
   const message =
     'クラス企画 ' + projects.length + ' 件 / 挨拶 ' + greetings.length + ' 件 / お知らせ ' + announcements.length +
-    ' 件 / ステージ ' + schedules.length + ' 件 / 特設 ' + specialEvents.length + ' 件 / FAQ ' + faq.length + ' 件を保存しました ' +
+    ' 件 / ステージ ' + schedules.length + ' 件 / 特設 ' + specialEvents.length + ' 件 / FAQ ' + faq.length + ' 件 / 年次設定 ' + Object.keys(siteTexts).length + ' 件を保存しました ' +
     updatedAt +
     '\n空のタブは 0 件で送りました。そのタブの内容は消えています。';
   Logger.log(message);
@@ -127,7 +143,8 @@ function cwSyncContentToD1() {
       announcements: announcements.length,
       schedules: schedules.length,
       specialEvents: specialEvents.length,
-      faq: faq.length
+      faq: faq.length,
+      siteTexts: Object.keys(siteTexts).length
     },
     message: message
   };
@@ -143,7 +160,8 @@ function cwPreviewContent() {
     projects: cwReadProjects(book).length,
     schedules: cwReadStage(book, settings).length,
     specialEvents: cwReadSpecial(book).length,
-    faq: cwReadFaq(book).length
+    faq: cwReadFaq(book).length,
+    siteTexts: Object.keys(cwReadYearSettings(book)).length
   };
   Logger.log(JSON.stringify(result));
   return result;
@@ -335,6 +353,41 @@ function cwSeedWorkbook(book, content) {
   cwSeedAnnouncements(book, content);
   cwSeedProjects(book, content);
   cwSeedStage(book, content);
+  cwSeedYearSettings(book, content);
+}
+
+function cwSeedYearSettings(book, content) {
+  const sheet = book.getSheetByName(CW_TABS.yearSettings);
+  if (!sheet || sheet.getLastRow() > 1) return;
+  const year = cwYearOf(content.dates || content.festivalTitle || '') || '';
+  const texts = content.siteTexts || {};
+  const defaults = [
+    ['年度表示', year ? year + '年度' : '', 'ヘッダー・ホーム・目次に出す年度'],
+    ['タイムテーブル 1日目の表示', '', '例: 1日目 9/18(金)'],
+    ['タイムテーブル 2日目の表示', '', '例: 2日目 9/19(土)'],
+    ['タイムテーブル 両日の表示', '', '例: 全日程'],
+    ['校内ツアーの日付表示', '', '例: 文化祭2日目・9/19'],
+    ['同窓会企画の日付表示', year ? year + '年9月19日(土)' : '', '例: 2027年9月19日(土)'],
+    ['スタンプラリーの日付表示', '', '例: 9月19日（2日目）'],
+    ['共有文の文化祭名', year ? '清教学園 文化祭 SGfes ' + year : '', '共有文や投稿に使う文化祭名']
+  ];
+  const rows = defaults.map(function (item) {
+    const key = CW_YEAR_KEYS[item[0]] || item[0];
+    const custom = texts[key];
+    return [item[0], custom !== undefined && custom !== null ? String(custom) : item[1], item[2]];
+  });
+  sheet.getRange(2, 1, rows.length, 3).setValues(rows);
+}
+
+function cwReadYearSettings(book) {
+  const rows = cwReadSheet(book, CW_TABS.yearSettings);
+  const values = {};
+  rows.forEach(function (row) {
+    if (!row[0] || !row[1]) return;
+    const key = CW_YEAR_KEYS[row[0]] || row[0];
+    values[key] = row[1];
+  });
+  return values;
 }
 
 function cwSeedSettings(book, content) {

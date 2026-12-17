@@ -114,4 +114,5 @@ export interface AppDataState {
   projects: ClassProject[];
   schedules: ScheduleEvent[];
   specialEvents?: SpecialEvent[];
+  siteTexts?: Record<string, string>;
 }

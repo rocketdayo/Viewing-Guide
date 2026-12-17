@@ -36,6 +36,7 @@ import { PosterImage } from './PosterImage';
 interface ScheduleViewProps {
   schedules?: ScheduleEvent[];
   onNavigate?: (page: string, anchor?: string) => void;
+  siteTexts?: Record<string, string>;
 }
 
 const KNOWN_VENUES = [
@@ -49,9 +50,14 @@ const KNOWN_VENUES = [
 
 export const ScheduleView: React.FC<ScheduleViewProps> = ({ 
   schedules = [],
-  onNavigate
+  onNavigate,
+  siteTexts = {} as Record<string, string>,
 }) => {
   const { language } = useI18n();
+  const day1Label = siteTexts.day1Label?.trim() || (language === 'en' ? 'Day 1 (9/18 Fri)' : '1日目 9/18(金)');
+  const day2Label = siteTexts.day2Label?.trim() || (language === 'en' ? 'Day 2 (9/19 Sat)' : '2日目 9/19(土)');
+  const bothDaysLabel = siteTexts.bothDaysLabel?.trim() || (language === 'en' ? 'All Days' : '全日程');
+  const shareFestivalName = siteTexts.shareFestival?.trim() || '清教学園 文化祭 SGfes 2026';
   const settings = useSettings();
   const locale = language === 'en' ? 'en-US' : 'ja-JP';
   const timeLabel = (value: string) => formatTimeText(value, settings.timeFormat, locale);
@@ -247,9 +253,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
   const formatShareTextSingle = (event: ScheduleEvent) => {
     const venueLabel = translateVenue(event.venue, language);
-    const dayLabel = event.day === 'Day1' ? '9/18(金) 1日目' : event.day === 'Day2' ? '9/19(土) 2日目' : '9/18・19 両日';
+    const dayLabel = event.day === 'Day1' ? day1Label : event.day === 'Day2' ? day2Label : bothDaysLabel;
     const locationInfo = event.locationDetail ? `\n📍 場所詳細: ${event.locationDetail}` : `\n📍 会場: ${venueLabel} ${event.stagePosition ? `(${event.stagePosition})` : ''}`;
-    return `✨【清教学園 文化祭 SGfes 2026】✨\n🎪 企画名: ${event.title}\n👤 出演・主催: ${event.performer} (${event.performerType || '企画'})\n🗓 日程: ${dayLabel}\n⏰ 時間: ${event.startTime}〜${event.endTime} (${event.duration || ''})${locationInfo}\n\n📝 内容:\n${event.description}\n\n#清教学園 #SGfes #文化祭`;
+    return `✨【${shareFestivalName}】✨\n🎪 企画名: ${event.title}\n👤 出演・主催: ${event.performer} (${event.performerType || '企画'})\n🗓 日程: ${dayLabel}\n⏰ 時間: ${event.startTime}〜${event.endTime} (${event.duration || ''})${locationInfo}\n\n📝 内容:\n${event.description}\n\n#清教学園 #SGfes #文化祭`;
   };
 
   const handleCopySingle = (event: ScheduleEvent, e?: React.MouseEvent) => {
@@ -272,10 +278,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   };
 
   const generateTimetableSummary = () => {
-    const dayHeader = selectedDay === 'Day1' ? '9/18(金) 1日目' : selectedDay === 'Day2' ? '9/19(土) 2日目' : '9/18・19 全日程';
+    const dayHeader = selectedDay === 'Day1' ? day1Label : selectedDay === 'Day2' ? day2Label : bothDaysLabel;
     const venueHeader = selectedVenue === 'all' ? '全会場' : translateVenue(selectedVenue, language);
     
-    let summary = `🎉【清教学園 文化祭 SGfes 2026 タイムテーブル】🎉\n🗓 日程: ${dayHeader}\n📍 エリア: ${venueHeader}\n━━━━━━━━━━━━━━━━━━\n`;
+    let summary = `🎉【${shareFestivalName} タイムテーブル】🎉\n🗓 日程: ${dayHeader}\n📍 エリア: ${venueHeader}\n━━━━━━━━━━━━━━━━━━\n`;
     
     filteredSchedules.slice(0, 15).forEach((ev, i) => {
       summary += `${i + 1}. [${ev.startTime}〜${ev.endTime}] ${ev.title}\n   出演: ${ev.performer} (場所: ${ev.venue})\n`;
@@ -520,9 +526,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               {language === 'en' ? 'Day:' : '日程:'}
             </span>
             {[
-              { id: 'Day1', label: language === 'en' ? 'Day 1 (9/18 Fri)' : '1日目 9/18(金)' },
-              { id: 'Day2', label: language === 'en' ? 'Day 2 (9/19 Sat)' : '2日目 9/19(土)' },
-              { id: 'all', label: language === 'en' ? 'All Days' : '全日程' },
+              { id: 'Day1', label: day1Label },
+              { id: 'Day2', label: day2Label },
+              { id: 'all', label: bothDaysLabel },
             ].map(day => (
               <button
                 key={day.id}
@@ -981,7 +987,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   </span>
                 )}
                 <span className="text-xs font-bold px-2 py-0.5 rounded-xs bg-slate-100 text-slate-700">
-                  {detailModalEvent.officialDates || (detailModalEvent.day === 'Day1' ? '9/18 1日目' : detailModalEvent.day === 'Day2' ? '9/19 2日目' : '9/18・19 両日')}
+                  {detailModalEvent.officialDates || (detailModalEvent.day === 'Day1' ? day1Label : detailModalEvent.day === 'Day2' ? day2Label : bothDaysLabel)}
                 </span>
               </div>
               <h2 className="text-xl font-black text-slate-900 tracking-tight">
@@ -1015,7 +1021,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 )}
                 <div>
                   <span className="text-slate-500 font-medium block">{language === 'en' ? 'Dates:' : '実施日程:'}</span>
-                  <span className="font-bold text-slate-900">{detailModalEvent.officialDates || (detailModalEvent.day === 'Day1' ? '9/18' : detailModalEvent.day === 'Day2' ? '9/19' : '9/18, 9/19')}</span>
+                  <span className="font-bold text-slate-900">{detailModalEvent.officialDates || (detailModalEvent.day === 'Day1' ? day1Label : detailModalEvent.day === 'Day2' ? day2Label : bothDaysLabel)}</span>
                 </div>
                 <div>
                   <span className="text-slate-500 font-medium block">{language === 'en' ? 'Experience / Duration:' : '体験・閲覧時間:'}</span>

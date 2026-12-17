@@ -18,10 +18,12 @@ import { PosterImage } from './PosterImage';
 
 interface CampusTourSectionProps {
   onNavigate?: (page: string, anchor?: string) => void;
+  siteTexts?: Record<string, string>;
 }
 
-export const CampusTourSection: React.FC<CampusTourSectionProps> = ({ onNavigate }) => {
+export const CampusTourSection: React.FC<CampusTourSectionProps> = ({ onNavigate, siteTexts = {} as Record<string, string> }) => {
   const { language } = useI18n();
+  const tourDate = siteTexts.tourDate?.trim() || (language === 'en' ? 'Day 2 (Sep 19)' : '文化祭2日目・9/19');
   const [showPosterModal, setShowPosterModal] = useState(false);
 
   const tourSlots = [
@@ -162,7 +164,7 @@ export const CampusTourSection: React.FC<CampusTourSectionProps> = ({ onNavigate
                 <div className="flex items-center space-x-2">
                   <Clock className="w-4 h-4 text-emerald-700" />
                   <h3 className="text-sm font-mono font-bold uppercase tracking-wider text-slate-900">
-                    {language === 'en' ? 'Tour Schedule (Day 2: Sep 19)' : '実施タイムテーブル（文化祭2日目・9/19）'}
+                    {language === 'en' ? `Tour Schedule (${tourDate})` : `実施タイムテーブル（${tourDate}）`}
                   </h3>
                 </div>
                 <span className="text-[11px] font-bold text-slate-600">
@@ -276,7 +278,7 @@ export const CampusTourSection: React.FC<CampusTourSectionProps> = ({ onNavigate
               />
             </div>
             <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
-              <span>{language === 'en' ? 'Day 2 (Sep 19) Sessions: 10:00 / 12:00 / 14:00' : '9/19(文化祭2日目) 10:00 / 12:00 / 14:00 集合：第一体育館前'}</span>
+              <span>{language === 'en' ? `${tourDate} Sessions: 10:00 / 12:00 / 14:00` : `${tourDate} 10:00 / 12:00 / 14:00 集合：第一体育館前`}</span>
               <button
                 onClick={() => setShowPosterModal(false)}
                 className="px-3 py-1 bg-slate-900 text-white font-bold hover:bg-slate-800 transition-colors cursor-pointer"

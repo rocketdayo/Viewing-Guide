@@ -18,10 +18,12 @@ import { PosterImage } from './PosterImage';
 
 interface StampRallySectionProps {
   onNavigate?: (page: string, anchor?: string) => void;
+  siteTexts?: Record<string, string>;
 }
 
-export const StampRallySection: React.FC<StampRallySectionProps> = ({ onNavigate }) => {
+export const StampRallySection: React.FC<StampRallySectionProps> = ({ onNavigate, siteTexts = {} as Record<string, string> }) => {
   const { language } = useI18n();
+  const stampDate = siteTexts.stampDate?.trim() || (language === 'en' ? 'Day 2 (Sep 19)' : '9月19日（2日目）');
   const [showPosterModal, setShowPosterModal] = useState(false);
 
   const steps = language === 'en' ? [
@@ -164,7 +166,7 @@ export const StampRallySection: React.FC<StampRallySectionProps> = ({ onNavigate
                   </h3>
                 </div>
                 <span className="text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 border border-amber-200">
-                  {language === 'en' ? 'Day 2 (Sep 19)' : '9月19日（2日目）'}
+                  {stampDate}
                 </span>
               </div>
 
@@ -295,7 +297,7 @@ export const StampRallySection: React.FC<StampRallySectionProps> = ({ onNavigate
               />
             </div>
             <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
-              <span>{language === 'en' ? 'Day 2 (Sep 19) 09:30 - 15:00 Goal: Learning Commons' : '9/19(文化祭2日目) 09:30〜15:00 ゴール：ラーニングコモンズ'}</span>
+              <span>{language === 'en' ? `${stampDate} 09:30 - 15:00 Goal: Learning Commons` : `${stampDate} 09:30〜15:00 ゴール：ラーニングコモンズ`}</span>
               <button
                 onClick={() => setShowPosterModal(false)}
                 className="px-3 py-1 bg-slate-900 text-white font-bold hover:bg-slate-800 transition-colors cursor-pointer"

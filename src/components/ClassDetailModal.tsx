@@ -29,6 +29,7 @@ interface ClassDetailModalProps {
   isBookmarked: boolean;
   onToggleBookmark: (id: string) => void;
   onNavigateToCongestion: () => void;
+  siteTexts?: Record<string, string>;
 }
 
 type DetailTab = 'overview' | 'ticket' | 'poster';
@@ -47,6 +48,7 @@ export const ClassDetailModal: React.FC<ClassDetailModalProps> = ({
   isBookmarked,
   onToggleBookmark,
   onNavigateToCongestion,
+  siteTexts = {} as Record<string, string>,
 }) => {
   const { language, t } = useI18n();
   const [copied, setCopied] = useState(false);
@@ -100,7 +102,8 @@ export const ClassDetailModal: React.FC<ClassDetailModalProps> = ({
   ];
 
   const handleShare = async () => {
-    const shareText = `【2026 Seikyo Festival】${project.classNumber} "${project.title}"\n${project.catchphrase}\n${t.detailLocation}: ${project.location}`;
+    const festivalName = siteTexts?.shareFestival?.trim() || '2026 Seikyo Festival';
+    const shareText = `【${festivalName}】${project.classNumber} "${project.title}"\n${project.catchphrase}\n${t.detailLocation}: ${project.location}`;
     try {
       await navigator.clipboard.writeText(shareText);
       setCopied(true);

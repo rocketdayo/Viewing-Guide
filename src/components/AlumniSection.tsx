@@ -25,10 +25,13 @@ import { WorkBookletViewer } from './WorkBookletViewer';
 
 interface AlumniSectionProps {
   onOpenClassDetail?: (projectId: string) => void;
+  siteTexts?: Record<string, string>;
 }
 
-export const AlumniSection: React.FC<AlumniSectionProps> = () => {
+export const AlumniSection: React.FC<AlumniSectionProps> = ({ siteTexts = {} as Record<string, string> }) => {
   const { language, t } = useI18n();
+  const alumniDate = siteTexts.alumniDate?.trim() || (language === 'en' ? 'Sep 19, 2026 (Sat)' : '2026年9月19日(土)');
+  const alumniDateShort = siteTexts.alumniDate?.trim() || (language === 'en' ? 'Sep 19 (Sat)' : '9月19日(土)');
   const [activeTab, setActiveTab] = useState<'both' | 'career' | 'gourmet' | 'guideDog'>('both');
   const [modalPage, setModalPage] = useState<2 | 3 | null>(null);
 
@@ -47,7 +50,7 @@ export const AlumniSection: React.FC<AlumniSectionProps> = () => {
     catchphrase: language === 'en'
       ? 'Delicious food stalls operated by our esteemed graduates!'
       : '清教学園を卒業した先輩方が出店！美味しい推しグルメを販売しています(^^♪',
-    date: language === 'en' ? 'Sep 19, 2026 (Sat)' : '2026年9月19日(土)',
+    date: alumniDate,
     timeSlot: '10:00〜14:30',
     location: language === 'en' ? 'In front of Campus & International Exchange Room' : '清教キャンパス前 ＆ 国際交流室前',
     organizer: language === 'en' ? 'Seikyo Gakuen Alumni Association' : '清教学園同窓会（清教会）',
@@ -91,7 +94,7 @@ export const AlumniSection: React.FC<AlumniSectionProps> = () => {
     catchphrase: language === 'en'
       ? 'Meet cute guide dogs and support our walking assistance mission!'
       : '視覚障碍者の安全で快適な歩行をサポート！可愛いワンちゃんたちも応援に来てくれます！',
-    date: language === 'en' ? 'Sep 19, 2026 (Sat)' : '2026年9月19日(土)',
+    date: alumniDate,
     timeSlot: '10:00〜14:30',
     location: language === 'en' ? 'Alumni Special Feature Booth Area' : '同窓会特別企画ブースエリア',
     organizer: language === 'en' ? 'Nippon Lighthouse Guide Dog Training Center' : '日本ライトハウス盲導犬訓練所',
@@ -498,8 +501,8 @@ export const AlumniSection: React.FC<AlumniSectionProps> = () => {
                 <Info className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>
                   {modalPage === 2
-                    ? (language === 'en' ? 'Sep 19 (Sat) 10:00-14:30 (In front of Campus & Int. Room)' : '9月19日(土) 10:00〜14:30（清教キャンパス前＆国際交流室前）')
-                    : (language === 'en' ? 'Sep 19 (Sat) 10:00-14:30 (Alumni Special Feature Booth Area)' : '9月19日(土) 10:00〜14:30（同窓会特別企画ブースエリア）')}
+                    ? (language === 'en' ? `${alumniDateShort} 10:00-14:30 (In front of Campus & Int. Room)` : `${alumniDateShort} 10:00〜14:30（清教キャンパス前＆国際交流室前）`)
+                    : (language === 'en' ? `${alumniDateShort} 10:00-14:30 (Alumni Special Feature Booth Area)` : `${alumniDateShort} 10:00〜14:30（同窓会特別企画ブースエリア）`)}
                 </span>
               </div>
 

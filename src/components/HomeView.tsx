@@ -423,9 +423,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
       );
     }
     if (activeSection === 'student-portal-section') return <StudentInfoSection />;
-    if (activeSection === 'campus-tour-section') return <CampusTourSection onNavigate={onNavigate} />;
-    if (activeSection === 'alumni-section') return <AlumniSection />;
-    if (activeSection === 'stamprally-section') return <StampRallySection onNavigate={onNavigate} />;
+    if (activeSection === 'campus-tour-section') return <CampusTourSection onNavigate={onNavigate} siteTexts={appData?.siteTexts} />;
+    if (activeSection === 'alumni-section') return <AlumniSection siteTexts={appData?.siteTexts} />;
+    if (activeSection === 'stamprally-section') return <StampRallySection onNavigate={onNavigate} siteTexts={appData?.siteTexts} />;
     if (activeSection === 'special-events-section') return <SpecialEventsSection events={specialEvents} />;
     return null;
   };

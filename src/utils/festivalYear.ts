@@ -11,6 +11,16 @@ export function resolveFestivalYear(appData?: Partial<AppDataState> | null): str
 }
 
 export function academicYearLabel(appData: Partial<AppDataState> | null | undefined, language: 'ja' | 'en'): string {
+  const custom = appData?.siteTexts?.headerYear?.trim();
+  if (custom) {
+    if (language === 'ja') return custom;
+    const digits = custom.match(/(20\d{2})/);
+    return digits ? digits[1] : custom;
+  }
   const year = resolveFestivalYear(appData);
   return language === 'en' ? year : `${year}年度`;
+}
+
+export function siteText(appData: Partial<AppDataState> | null | undefined, key: string): string {
+  return appData?.siteTexts?.[key]?.trim() || '';
 }

@@ -66,6 +66,14 @@ const yearOf = (text) => {
   return match ? Number(match[1]) : '';
 };
 
+const toSlashDate = (value) => {
+  const m = String(value || '').match(/(d{1,2})月(d{1,2})日(([^)]+))/);
+  return m ? m[1] + '/' + m[2] + '(' + m[3] + ')' : '';
+};
+const day1Display = toSlashDate(dayOne ? dayOne[1] : '');
+const day2Display = toSlashDate(dayTwo);
+const day2ShortDisplay = day2Display ? day2Display.replace(/([^)]*)/, '') : '';
+
 const settingsYear = String(data.festivalYear || yearOf(data.dates) || yearOf(data.festivalTitle) || '');
 const settings = [
   ['年度', settingsYear, '西暦4桁。毎年ここを書き換える'],
@@ -202,13 +210,13 @@ const guide = [
   ['ステージ企画', '体育館などの演目と時間。行を足せば演目を増やせる'],
   ['特設企画', '校内ツアー・スタンプラリー・同窓会などの企画。行を足せば企画を増やせる'],
   ['FAQ', 'よくある質問と回答（日本語・英語）'],
-  ['年次更新チェック', '年度を変えたときに、シートでは変わらない場所の一覧'],
+  ['年次設定', 'ヘッダーの年度やタイムテーブルの日付など、年で変わる表示テキスト'],
   ['', ''],
   ['毎年の更新手順', ''],
   ['1. このファイルをコピーして、次の年のフォルダに置きます。ファイル名は変えなくてかまいません。', ''],
   ['2. 設定タブの「年度」「文化祭名」「テーマ」「会期」「Day1日付」「Day2日付」を書き換えます。', ''],
   ['3. 挨拶・お知らせ・特設企画・クラス企画・ステージ企画の本文や日付を書き換えます。本文の中の年（例: SGfes2026）は自動で変わりません。', ''],
-  ['4. 年次更新チェックのタブを見て、サイト側で手で直す場所があれば直します。', ''],
+  ['4. 年次設定タブの値を、次の年に合わせて書き換えます（ヘッダーの年度、タイムテーブルの日付、共有文など）。', ''],
   ['5. Apps Script の cwPreviewContent で件数を確かめ、cwSyncContentToD1 を実行します。', ''],
   ['', ''],
   ['行を増やすとき（来年度以降のクラス・演目・特設企画）', ''],
@@ -235,32 +243,15 @@ const guide = [
   ['くわしい手順', 'docs/管理シート.md を見てください。']
 ];
 
-const yearCheckRows = [
-  ['すでに自動', 'ヘッダー（Navbar）', '年度の表示', '設定タブの「年度」に追従', 'src/components/Navbar.tsx'],
-  ['すでに自動', 'ホーム上部の年度チップ（HomeView）', '年度の表示', '設定タブの「年度」に追従', 'src/components/HomeView.tsx'],
-  ['すでに自動', 'メニュー・目次（TableOfContentsModal）', '年度の表示', '設定タブの「年度」に追従', 'src/components/TableOfContentsModal.tsx'],
-  ['すでに自動', '管理画面ヘッダー（AdminView）', '文化祭名の年', '設定タブの「年度」に追従。管理画面の開催情報から変更も可能', 'src/components/AdminView.tsx'],
-  ['すでに自動', '展示モニター（MonitorSignageView）', '年', '設定タブの「年度」に追従', 'src/components/MonitorSignageView.tsx'],
-  ['すでに自動', 'マイタイムラインの共有文', '年度・ハッシュタグ', '設定タブの「年度」に追従', 'src/components/MyTimelineView.tsx'],
-  ['すでに自動', '文字サイズの見本（SettingsModal）', 'SGfes', '年を消した', 'src/components/SettingsModal.tsx'],
-  ['すでに自動', 'クラス一覧の学年タブ・タイムテーブルの会場タブ', '学年・会場の選択肢', 'データにある学年・会場から自動で作成', 'src/components/ClassesView.tsx / ScheduleView.tsx'],
-  ['手で直す', 'タイムテーブルの日付表示と共有文', '1日目 9/18(金)、2日目 9/19(土)、9/18・19', '会期に合わせて書き換える', 'src/components/ScheduleView.tsx（250・275・523・524・984・1018行付近）'],
-  ['手で直す', '校内ツアーの日程（固定ページ）', '文化祭2日目・9/19、Sep 19', '特設企画タブとは別の固定表示。会期に合わせて書き換える', 'src/components/CampusTourSection.tsx（165・279行付近）'],
-  ['手で直す', '同窓会企画の日付（固定ページ）', '2026年9月19日(土) / Sep 19, 2026', '年と日付を書き換える', 'src/components/AlumniSection.tsx（50・94・501・502行付近）'],
-  ['手で直す', 'スタンプラリーの日付（固定ページ）', '9月19日（2日目）', '会期に合わせて書き換える', 'src/components/StampRallySection.tsx（167・298行付近）'],
-  ['手で直す', 'クラス詳細の共有文', '【2026 Seikyo Festival】', '年を書き換える', 'src/components/ClassDetailModal.tsx（103行付近）'],
-  ['手で直す', '画像の代替テキスト（PosterImage）', 'SGfes 2026', '年を書き換える', 'src/components/PosterImage.tsx（104行付近）'],
-  ['手で直す', 'マップ・マナーなど固定ページ（FaqMannersView）', '本文に年が入っていれば固定', '必要なら書き換える', 'src/components/FaqMannersView.tsx'],
-  ['手で直す', 'フッター', '文化祭名の初期値・© 2026 など（固定のまま）', '変える機能は入れていない。年度を変えるときは手で書き換える', 'src/components/Footer.tsx'],
-  ['手で直す', 'フッターの制作クレジット', 'SYSTEM PRODUCED BY 2026年コアメンバー', '制作した年のクレジットなので、そのままでよい', 'src/components/Footer.tsx（47行付近）'],
-  ['手で直す', '表示文言の初期値（i18n）', 'academicYear 2026年度、heroLead 内の「2026年度」「9月18日・19日」「全21クラス」', '画面の年度は設定から出るが、説明文は固定。必要なら書き換える', 'src/utils/i18n.tsx（322・340・342・345・599・617・619・622行付近）'],
-  ['手で直す', 'アプリの初期データ', '文化祭名・会期・挨拶・お知らせの2026', 'D1が空のときだけ使う初期値。必要なら書き換える', 'src/data/defaultData.ts'],
-  ['手で直す', '演目名の初期データ', 'Seikyo Night Fes 2026', 'シートの演目名で上書きされる。必要なら書き換える', 'src/data/scheduleData.ts（399行付近）'],
-  ['手で直す', 'ブラウザ保存のキー名', 'seikyo_fes_2026_...', '変えなくても動く。年ごとにデータを分けるなら変更', 'src/utils/storage.ts・src/components/MyTimelineView.tsx'],
-  ['手で直す', '旧GASの会期', '2026年9月18日(金)・9月19日(土)', '使わない旧スクリプト。必要なら書き換える', 'gas/uploadContent.gs（52行付近）'],
-  ['シートで直す', '挨拶タブの本文・タイトル', 'SGfes2026へようこそ など', 'シートの挨拶タブで書き換える', 'スプレッドシート 挨拶タブ'],
-  ['シートで直す', 'お知らせタブの日時・内容', '2026/09/15 08:00 など', 'シートのお知らせタブで書き換える', 'スプレッドシート お知らせタブ'],
-  ['シートで直す', '特設企画タブの日付・内容', '9月19日(土) など', 'シートの特設企画タブで書き換える', 'スプレッドシート 特設企画タブ']
+const yearRows = [
+  ['年度表示', settingsYear ? settingsYear + '年度' : '', 'ヘッダー・ホーム・目次に出す年度。空なら設定の「年度」から作る'],
+  ['タイムテーブル 1日目の表示', day1Display ? '1日目 ' + day1Display : '', '例: 1日目 9/18(金)。空なら既定の表示'],
+  ['タイムテーブル 2日目の表示', day2Display ? '2日目 ' + day2Display : '', '例: 2日目 9/19(土)。空なら既定の表示'],
+  ['タイムテーブル 両日の表示', '全日程', '例: 全日程'],
+  ['校内ツアーの日付表示', day2ShortDisplay ? '文化祭2日目・' + day2ShortDisplay : '', '例: 文化祭2日目・9/19'],
+  ['同窓会企画の日付表示', day2Display ? settingsYear + '年' + day2Display : '', '例: 2027年9月19日(土)'],
+  ['スタンプラリーの日付表示', day2Display || '', '例: 9月19日（2日目）'],
+  ['共有文の文化祭名', settingsYear ? '清教学園 文化祭 SGfes ' + settingsYear : '', '共有文や投稿に使う文化祭名']
 ];
 
 const guideHeadings = ['タブ', '書き方のきまり', '気をつけること', 'くわしい手順', '毎年の更新手順', '行を増やすとき（来年度以降のクラス・演目・特設企画）'];
@@ -356,11 +347,11 @@ addSheet(
   [2, 3, 4, 5]
 );
 addSheet(
-  '年次更新チェック',
-  ['状態', '場所', 'いまの表示', '対応', 'ファイル'],
-  yearCheckRows,
-  [12, 34, 48, 48, 42],
-  [2, 3, 4, 5]
+  '年次設定',
+  ['項目', '値', 'メモ'],
+  yearRows,
+  [34, 50, 60],
+  [2, 3]
 );
 
 const outDir = path.join(root, 'スプレッドシート');
