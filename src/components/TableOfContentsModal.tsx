@@ -26,6 +26,7 @@ import { AppDataState } from '../types';
 import { LogoBadge } from './LogoBadge';
 import { useI18n } from '../utils/i18n';
 import { Furigana } from '../utils/furigana';
+import { academicYearLabel } from '../utils/festivalYear';
 
 interface TableOfContentsModalProps {
   isOpen: boolean;
@@ -178,7 +179,7 @@ export const TableOfContentsModal: React.FC<TableOfContentsModalProps> = ({
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="font-cormorant text-base font-bold leading-none text-slate-900">SGfes</span>
-                    <span className="font-mono text-[9px] font-bold tracking-wider text-slate-400">{t.academicYear}</span>
+                    <span className="font-mono text-[9px] font-bold tracking-wider text-slate-400">{academicYearLabel(appData, language)}</span>
                   </div>
                   <p className="mt-0.5 truncate text-[11px] text-slate-500">{t.schoolName}</p>
                 </div>

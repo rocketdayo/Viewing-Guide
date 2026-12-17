@@ -16,6 +16,7 @@ import { motion } from 'motion/react';
 import { AppDataState } from '../types';
 import { LogoBadge } from './LogoBadge';
 import { useI18n } from '../utils/i18n';
+import { academicYearLabel } from '../utils/festivalYear';
 
 interface NavbarProps {
   currentPage: string;
@@ -120,7 +121,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="hidden sm:flex flex-col justify-center">
               <div className="flex items-center space-x-1.5">
                 <span className="text-[9px] font-bold tracking-widest text-emerald-800 bg-emerald-100/80 px-1.5 py-0.5 rounded-xs font-brand shrink-0">
-                  {t.academicYear}
+                  {academicYearLabel(appData, language)}
                 </span>
                 <span className="text-[11px] text-slate-500 font-medium tracking-wide hidden sm:inline shrink-0">
                   {t.schoolName}

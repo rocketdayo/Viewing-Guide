@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ClassProject, CongestionLevel } from '../types';
+import { AppDataState, ClassProject, CongestionLevel } from '../types';
 import { 
   Bookmark, 
   Clock, 
@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useI18n } from '../utils/i18n';
+import { academicYearLabel, resolveFestivalYear } from '../utils/festivalYear';
 
 export interface CustomTimelineEvent {
   id: string;
@@ -43,6 +44,7 @@ interface MyTimelineViewProps {
   onSelectProject: (id: string) => void;
   onNavigate: (page: string) => void;
   onImportTimelineData?: (bookmarks: string[], customEvents: CustomTimelineEvent[], meta: Record<string, ProjectScheduleMeta>) => void;
+  appData?: AppDataState;
 }
 
 export const SCHEDULE_META_KEY = 'seikyo_fes_2026_project_schedules_v1';
@@ -55,6 +57,7 @@ export const MyTimelineView: React.FC<MyTimelineViewProps> = ({
   onToggleBookmark,
   onSelectProject,
   onNavigate,
+  appData,
 }) => {
   const { language, t } = useI18n();
 
@@ -249,7 +252,7 @@ export const MyTimelineView: React.FC<MyTimelineViewProps> = ({
         text += `\n`;
       });
     }
-    text += `${t.schoolName} ${t.academicYear} ${t.guideTitle}\n${generateShareUrl()}`;
+    text += `${t.schoolName} ${academicYearLabel(appData, language)} ${t.guideTitle}\n${generateShareUrl()}`;
     return text;
   };
 
@@ -280,7 +283,7 @@ export const MyTimelineView: React.FC<MyTimelineViewProps> = ({
   };
 
   const handleShareX = () => {
-    const text = `清教学園高校文化祭「清教エナジー！」私の巡回スケジュールを作りました！ #清教学園 #文化祭2026`;
+    const text = `清教学園高校文化祭「清教エナジー！」私の巡回スケジュールを作りました！ #清教学園 #文化祭${resolveFestivalYear(appData)}`;
     const shareUrl = generateShareUrl();
     const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl)}`;
     window.open(url, '_blank');

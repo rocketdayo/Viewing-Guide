@@ -33,6 +33,7 @@ import { SpecialEventsSection } from './SpecialEventsSection';
 import { useI18n } from '../utils/i18n';
 import { formatClockTime, useSettings } from '../utils/settings';
 import { Furigana } from '../utils/furigana';
+import { academicYearLabel } from '../utils/festivalYear';
 
 interface HomeViewProps {
   appData: AppDataState;
@@ -440,7 +441,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   SGfes
                 </span>
                 <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-500">
-                  {t.academicYear}
+                  {academicYearLabel(appData, language)}
                 </span>
               </div>
               <p className="mt-2 font-shippori text-sm font-semibold leading-snug text-slate-700 sm:text-base">

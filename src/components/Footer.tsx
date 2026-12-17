@@ -3,6 +3,7 @@ import { ChevronUp } from 'lucide-react';
 import { AppDataState } from '../types';
 import { LogoBadge } from './LogoBadge';
 import { useI18n } from '../utils/i18n';
+import { resolveFestivalYear } from '../utils/festivalYear';
 
 interface FooterProps {
   appData?: AppDataState;
@@ -25,7 +26,7 @@ export const Footer: React.FC<FooterProps> = ({ appData }) => {
             <LogoBadge className="w-8 h-8 shrink-0" size={32} />
             <div className="min-w-0">
               <p className="text-xs font-bold text-white truncate">
-                {appData?.festivalTitle || '2026 清教学園 中高合同文化祭 SG fes'}
+                {appData?.festivalTitle || `${resolveFestivalYear(appData)} 清教学園 中高合同文化祭 SG fes`}
               </p>
               <p className="text-slate-500">
                 {language === 'en' ? 'If you find a bug, contact the Core HQ' : '不具合バグが発生した場合はコア本部まで'}
@@ -46,7 +47,7 @@ export const Footer: React.FC<FooterProps> = ({ appData }) => {
           <p className="font-mono uppercase tracking-widest">
             SYSTEM PRODUCED BY 2026年コアメンバー
           </p>
-          <p>© 2026 Seikyo Gakuen Culture Festival</p>
+          <p>© {resolveFestivalYear(appData)} Seikyo Gakuen Culture Festival</p>
         </div>
       </div>
     </footer>

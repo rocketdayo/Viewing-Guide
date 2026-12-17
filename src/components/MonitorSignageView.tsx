@@ -10,6 +10,7 @@ import {
 import { AppDataState, ClassProject } from '../types';
 import { LogoBadge } from './LogoBadge';
 import { useI18n } from '../utils/i18n';
+import { resolveFestivalYear } from '../utils/festivalYear';
 
 interface MonitorSignageViewProps {
   appData: AppDataState;
@@ -146,7 +147,7 @@ export const MonitorSignageView: React.FC<MonitorSignageViewProps> = ({
             <div>
               <div className="flex items-center space-x-2">
                 <span className="text-[11px] font-bold text-sky-400 bg-sky-950 px-1.5 py-0.2 rounded border border-sky-800/60">
-                  {language === 'en' ? '2026 Seikyo' : '2026 清教学園'}
+                  {language === 'en' ? `${resolveFestivalYear(appData)} Seikyo` : `${resolveFestivalYear(appData)} 清教学園`}
                 </span>
                 <span className="text-[11px] text-slate-400 font-medium hidden md:inline">
                   {language === 'en' ? 'Festival Live Signage' : '文化祭 デジタルサイネージ・大型モニター'}

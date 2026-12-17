@@ -51,8 +51,8 @@ const dayOne = String(data.dates || '').match(/(\d{1,2}月\d{1,2}日\([^)]+\))/)
 const dayTwo = String(data.dates || '').split('・')[1] || '';
 
 const codeOf = (classNumber) => {
-  const match = String(classNumber || '').match(/^([12])年([A-K])組/);
-  return match ? match[1] + match[2] : '';
+  const match = String(classNumber || '').match(/^([12])年([A-Z])組/i);
+  return match ? match[1] + match[2].toUpperCase() : '';
 };
 
 const relOf = (value, base) => {
@@ -66,11 +66,12 @@ const yearOf = (text) => {
   return match ? Number(match[1]) : '';
 };
 
+const settingsYear = String(data.festivalYear || yearOf(data.dates) || yearOf(data.festivalTitle) || '');
 const settings = [
-  ['年度', yearOf(data.dates) || yearOf(data.festivalTitle) || '', '西暦4桁'],
-  ['文化祭名', data.festivalTitle || '', ''],
-  ['テーマ', data.festivalTheme || '', ''],
-  ['会期', data.dates || '', '例: 2026年9月18日(金)・9月19日(土)'],
+  ['年度', settingsYear, '西暦4桁。毎年ここを書き換える'],
+  ['文化祭名', data.festivalTitle || '', '年度・名称を毎年書き換える'],
+  ['テーマ', data.festivalTheme || '', '毎年書き換える'],
+  ['会期', data.dates || '', '例: ' + settingsYear + '年9月18日(金)・9月19日(土)'],
   ['Day1日付', dayOne ? dayOne[1] : '', '例: 9月18日(金)'],
   ['Day2日付', dayTwo, '例: 9月19日(土)']
 ];
@@ -135,7 +136,7 @@ const stageRows = (data.schedules || []).map((item) => [
   item.published === false ? 'FALSE' : 'TRUE'
 ]);
 
-const specialRows = [
+const fallbackSpecialRows = [
   ['校内ツアー', 'キャンパスツアー 第1回', '9月19日(土)', '10:00', '10:15', '第一体育館前', '文化祭実行委員会', '来場者・受験生・同窓生', '在校生ガイドがチャペル・第一体育館・ライブラリア・ラーニングコモンズなどを案内します。所要約15分、事前予約不要。', '参加者に特製景品'],
   ['校内ツアー', 'キャンパスツアー 第2回', '9月19日(土)', '12:00', '12:15', '第一体育館前', '文化祭実行委員会', '来場者・受験生・同窓生', '在校生ガイドが構内を案内します。所要約15分、事前予約不要。', '参加者に特製景品'],
   ['校内ツアー', 'キャンパスツアー 第3回', '9月19日(土)', '14:00', '14:15', '第一体育館前', '文化祭実行委員会', '来場者・受験生・同窓生', '在校生ガイドが構内を案内します。所要約15分、事前予約不要。', '参加者に特製景品'],
@@ -145,7 +146,22 @@ const specialRows = [
   ['仕事図鑑', '先輩に聞こう！未来の仕事図鑑', '9月19日(土)', '', '', '同窓会特別企画ブースエリア', '清教学園同窓会（清教会）', '在校生・来場者', '卒業生36名の仕事と進路を紹介します。公式パンフレットを配布します。', 'パンフレットPDFは /alumni/classreunion.pdf']
 ];
 
-const faqRows = [
+const specialRows = Array.isArray(data.specialEvents) && data.specialEvents.length > 0
+  ? data.specialEvents.map((item) => [
+      item.kind || '',
+      item.title || '',
+      item.date || '',
+      item.startTime || '',
+      item.endTime || '',
+      item.location || '',
+      item.organizer || '',
+      item.audience || '',
+      item.body || '',
+      item.note || ''
+    ])
+  : fallbackSpecialRows;
+
+const fallbackFaqRows = [
   ['アクセス・履物', '登校用の通学路「しらかしの径」の来校者利用可能時間帯を教えてください。', '登校用の通学路『しらかしの径』の来校者利用可能時間帯は午前7時～午後4時30分です。', 'What are the visitor hours for the "Shirakashi-no-Michi" path?', 'Visitor access hours for the school path "Shirakashi-no-Michi" are 7:00 AM – 4:30 PM.', 'アクセス・通学路'],
   ['アクセス・履物', 'スリッパや上履きは必要ですか？（校内の履物ルール）', '校内は土足のままご入場いただけます。上履きやスリッパへの履き替えは不要です。', 'Do I need indoor shoes or slippers? (Footwear rules)', 'Outdoor shoes are permitted inside school buildings. You do not need to bring or change into indoor slippers or shoes.', '履物・土足OK'],
   ['アクセス・履物', '駐車場や駐輪場はありますか？', '校内および周辺に一般来場者用の駐車場・駐輪場は一切ございません。近隣住民の皆様のご迷惑となりますので、お車および自転車でのご来校は固くお断りいたします。公共交通機関（南海高野線・近鉄長野線 河内長野駅より徒歩）をご利用ください。', 'Is there parking for cars or bicycles?', 'There is no visitor car or bicycle parking on campus or nearby. Visiting by car or bicycle is strictly prohibited. Please use public transportation (walking from Kawachinagano Station).', '駐車場・駐輪場なし'],
@@ -160,24 +176,48 @@ const faqRows = [
   ['禁止事項・マナー・分別', '校内での喫煙や飲酒は可能ですか？', '学校教育施設につき、敷地内および学校周辺は「全面禁煙（加熱式タバコ・電子タバコ含む）」です。また、酒類の持ち込みおよび飲酒状態でのご入場は固くお断りいたします。', 'Is smoking or alcohol allowed on campus?', 'The entire campus and surroundings are strictly non-smoking (including e-cigarettes/vapes). Alcoholic beverages and intoxicated entry are strictly prohibited.', '禁煙・禁酒']
 ];
 
+const faqRows = Array.isArray(data.faq) && data.faq.length > 0
+  ? data.faq.map((item) => [
+      item.category || '',
+      item.question || '',
+      item.answer || '',
+      item.questionEn || '',
+      item.answerEn || '',
+      item.tag || ''
+    ])
+  : fallbackFaqRows;
+
 const guide = [
   ['SGfes データ管理シート', ''],
   ['', ''],
-  ['このシートは、文化祭サイトの内容を1か所で直すためのものです。', ''],
+  ['このシートは、文化祭サイトの内容を1か所で直すためのものです。年はファイル名に入れていません。毎年コピーして使います。', ''],
   ['直したあと、Apps Script の cwSyncContentToD1 を1回実行すると、サイトのデータに反映されます。', ''],
   ['Google スプレッドシートで使うときは、Google ドライブにアップロードしてスプレッドシートとして開きます。Apps Script のスクリプトプロパティ CONTENT_SHEET_ID に、そのシートの ID を入れてください。', ''],
   ['', ''],
   ['タブ', '管理する内容'],
-  ['設定', '年度・文化祭名・テーマ・会期'],
+  ['設定', '年度・文化祭名・テーマ・会期・Day1日付・Day2日付'],
   ['挨拶', '理事長・校長・生徒会長・文化祭実行委員長の挨拶'],
   ['お知らせ', 'サイトに出すお知らせ'],
-  ['クラス企画', '21クラスの企画と場所'],
-  ['ステージ企画', '体育館などの演目と時間'],
-  ['特設企画', '校内ツアー・スタンプラリー・同窓会の企画'],
+  ['クラス企画', '各クラスの企画と場所。行を足せばクラスを増やせる'],
+  ['ステージ企画', '体育館などの演目と時間。行を足せば演目を増やせる'],
+  ['特設企画', '校内ツアー・スタンプラリー・同窓会などの企画。行を足せば企画を増やせる'],
   ['FAQ', 'よくある質問と回答（日本語・英語）'],
+  ['年次更新チェック', '年度を変えたときに、シートでは変わらない場所の一覧'],
+  ['', ''],
+  ['毎年の更新手順', ''],
+  ['1. このファイルをコピーして、次の年のフォルダに置きます。ファイル名は変えなくてかまいません。', ''],
+  ['2. 設定タブの「年度」「文化祭名」「テーマ」「会期」「Day1日付」「Day2日付」を書き換えます。', ''],
+  ['3. 挨拶・お知らせ・特設企画・クラス企画・ステージ企画の本文や日付を書き換えます。本文の中の年（例: SGfes2026）は自動で変わりません。', ''],
+  ['4. 年次更新チェックのタブを見て、サイト側で手で直す場所があれば直します。', ''],
+  ['5. Apps Script の cwPreviewContent で件数を確かめ、cwSyncContentToD1 を実行します。', ''],
+  ['', ''],
+  ['行を増やすとき（来年度以降のクラス・演目・特設企画）', ''],
+  ['クラス企画: 最終行の下に新しい行を足すだけです。クラス欄は 1K / 1L / 2L のように書きます（A〜Z が使えます）。棟・階・会場を入れると、その場所で表示されます。', ''],
+  ['ステージ企画: 行を足すだけです。会場・種別・分類は自由に書けます。新しい会場名は、タイムテーブルの会場タブに自動で追加されます。', ''],
+  ['特設企画: 行を足すだけです。区分は自由に書けます。新しい区分は、ホームの「特設企画」に区分ごとに自動でまとまります。', ''],
+  ['クラスの並び: クラス一覧の学年タブは、データにある学年から自動で作られます。', ''],
   ['', ''],
   ['書き方のきまり', ''],
-  ['年度を変えるときは、設定タブの「年度」「文化祭名」「テーマ」「会期」「Day1日付」「Day2日付」を書き換えます。', ''],
   ['クラスは 1A / 1年A組 / 1-A のどれでも通ります。', ''],
   ['画像とPDFはファイル名だけ書きます。例: 1-A.png（/classposter/ は自動で付きます）。', ''],
   ['説明の「会場: 」「時間: 」の行は、会場と時間として別に取り込みます。', ''],
@@ -194,7 +234,35 @@ const guide = [
   ['くわしい手順', 'docs/管理シート.md を見てください。']
 ];
 
-const guideHeadings = ['タブ', '書き方のきまり', '気をつけること', 'くわしい手順'];
+const yearCheckRows = [
+  ['すでに自動', 'ヘッダー（Navbar）', '年度の表示', '設定タブの「年度」に追従', 'src/components/Navbar.tsx'],
+  ['すでに自動', 'ホーム上部の年度チップ（HomeView）', '年度の表示', '設定タブの「年度」に追従', 'src/components/HomeView.tsx'],
+  ['すでに自動', 'メニュー・目次（TableOfContentsModal）', '年度の表示', '設定タブの「年度」に追従', 'src/components/TableOfContentsModal.tsx'],
+  ['すでに自動', '管理画面ヘッダー（AdminView）', '文化祭名の年', '設定タブの「年度」に追従。管理画面の開催情報から変更も可能', 'src/components/AdminView.tsx'],
+  ['すでに自動', '画面下のフッター（Footer）', '© の年・文化祭名', '設定タブの「年度」と「文化祭名」に追従', 'src/components/Footer.tsx'],
+  ['すでに自動', '展示モニター（MonitorSignageView）', '年', '設定タブの「年度」に追従', 'src/components/MonitorSignageView.tsx'],
+  ['すでに自動', 'マイタイムラインの共有文', '年度・ハッシュタグ', '設定タブの「年度」に追従', 'src/components/MyTimelineView.tsx'],
+  ['すでに自動', '文字サイズの見本（SettingsModal）', 'SGfes', '年を消した', 'src/components/SettingsModal.tsx'],
+  ['すでに自動', 'クラス一覧の学年タブ・タイムテーブルの会場タブ', '学年・会場の選択肢', 'データにある学年・会場から自動で作成', 'src/components/ClassesView.tsx / ScheduleView.tsx'],
+  ['手で直す', 'タイムテーブルの日付表示と共有文', '1日目 9/18(金)、2日目 9/19(土)、9/18・19', '会期に合わせて書き換える', 'src/components/ScheduleView.tsx（250・275・523・524・984・1018行付近）'],
+  ['手で直す', '校内ツアーの日程（固定ページ）', '文化祭2日目・9/19、Sep 19', '特設企画タブとは別の固定表示。会期に合わせて書き換える', 'src/components/CampusTourSection.tsx（165・279行付近）'],
+  ['手で直す', '同窓会企画の日付（固定ページ）', '2026年9月19日(土) / Sep 19, 2026', '年と日付を書き換える', 'src/components/AlumniSection.tsx（50・94・501・502行付近）'],
+  ['手で直す', 'スタンプラリーの日付（固定ページ）', '9月19日（2日目）', '会期に合わせて書き換える', 'src/components/StampRallySection.tsx（167・298行付近）'],
+  ['手で直す', 'クラス詳細の共有文', '【2026 Seikyo Festival】', '年を書き換える', 'src/components/ClassDetailModal.tsx（103行付近）'],
+  ['手で直す', '画像の代替テキスト（PosterImage）', 'SGfes 2026', '年を書き換える', 'src/components/PosterImage.tsx（104行付近）'],
+  ['手で直す', 'マップ・マナーなど固定ページ（FaqMannersView）', '本文に年が入っていれば固定', '必要なら書き換える', 'src/components/FaqMannersView.tsx'],
+  ['手で直す', 'フッターの制作クレジット', 'SYSTEM PRODUCED BY 2026年コアメンバー', '制作した年のクレジットなので、そのままでよい', 'src/components/Footer.tsx（47行付近）'],
+  ['手で直す', '表示文言の初期値（i18n）', 'academicYear 2026年度、heroLead 内の「2026年度」「9月18日・19日」「全21クラス」', '画面の年度は設定から出るが、説明文は固定。必要なら書き換える', 'src/utils/i18n.tsx（322・340・342・345・599・617・619・622行付近）'],
+  ['手で直す', 'アプリの初期データ', '文化祭名・会期・挨拶・お知らせの2026', 'D1が空のときだけ使う初期値。必要なら書き換える', 'src/data/defaultData.ts'],
+  ['手で直す', '演目名の初期データ', 'Seikyo Night Fes 2026', 'シートの演目名で上書きされる。必要なら書き換える', 'src/data/scheduleData.ts（399行付近）'],
+  ['手で直す', 'ブラウザ保存のキー名', 'seikyo_fes_2026_...', '変えなくても動く。年ごとにデータを分けるなら変更', 'src/utils/storage.ts・src/components/MyTimelineView.tsx'],
+  ['手で直す', '旧GASの会期', '2026年9月18日(金)・9月19日(土)', '使わない旧スクリプト。必要なら書き換える', 'gas/uploadContent.gs（52行付近）'],
+  ['シートで直す', '挨拶タブの本文・タイトル', 'SGfes2026へようこそ など', 'シートの挨拶タブで書き換える', 'スプレッドシート 挨拶タブ'],
+  ['シートで直す', 'お知らせタブの日時・内容', '2026/09/15 08:00 など', 'シートのお知らせタブで書き換える', 'スプレッドシート お知らせタブ'],
+  ['シートで直す', '特設企画タブの日付・内容', '9月19日(土) など', 'シートの特設企画タブで書き換える', 'スプレッドシート 特設企画タブ']
+];
+
+const guideHeadings = ['タブ', '書き方のきまり', '気をつけること', 'くわしい手順', '毎年の更新手順', '行を増やすとき（来年度以降のクラス・演目・特設企画）'];
 
 const workbook = new ExcelJS.Workbook();
 workbook.creator = 'SGfes Viewing Guide';
@@ -286,12 +354,19 @@ addSheet(
   [22, 44, 70, 44, 70, 20],
   [2, 3, 4, 5]
 );
+addSheet(
+  '年次更新チェック',
+  ['状態', '場所', 'いまの表示', '対応', 'ファイル'],
+  yearCheckRows,
+  [12, 34, 48, 48, 42],
+  [2, 3, 4, 5]
+);
 
 const outDir = path.join(root, 'スプレッドシート');
 mkdirSync(outDir, { recursive: true });
 const outFile = outArg
   ? outArg
-  : path.join(outDir, 'SGfes_データ管理_' + (yearOf(data.dates) || '2026') + '.xlsx');
+  : path.join(outDir, 'SGfes_データ管理.xlsx');
 await workbook.xlsx.writeFile(outFile);
 
 console.log('書き出しました: ' + outFile + (liveSource ? '（サイトの現在のデータから）' : '（サイトの初期データから）'));

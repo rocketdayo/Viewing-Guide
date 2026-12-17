@@ -32,6 +32,7 @@ import {
 import { Announcement, AppDataState, Greeting } from '../types';
 import { ANNOUNCEMENT_PORTAL_URL } from '../data/defaultData';
 import { useI18n } from '../utils/i18n';
+import { resolveFestivalYear } from '../utils/festivalYear';
 import {
   fetchCloudContent,
   getAdminToken,
@@ -184,8 +185,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
       showToast('error', en ? 'Title, theme and dates are required.' : '文化祭名・テーマ・会期を入力してください。');
       return;
     }
+    const yearValue = Number(String(formData.festivalYear || '').match(/(20\d{2})/)?.[1] || 0);
     await savePartial(
       {
+        ...(yearValue ? { festivalYear: yearValue } : {}),
         festivalTitle: formData.festivalTitle,
         festivalTheme: formData.festivalTheme,
         dates: formData.dates,
@@ -395,7 +398,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
               {en ? 'Admin Mode Active' : '管理者モード有効'}
             </span>
             <span className="text-xs text-emerald-100/80 font-medium">
-              {en ? '2026 Seikyo High School Festival' : '2026 清教学園高校文化祭'}
+              {en ? `${resolveFestivalYear(formData)} Seikyo High School Festival` : `${resolveFestivalYear(formData)} 清教学園高校文化祭`}
             </span>
           </div>
           <h1 className="text-lg sm:text-xl font-bold tracking-tight">
@@ -780,6 +783,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
           </div>
 
           <div className="space-y-3">
+            <div>
+              <label className={labelCls}>{en ? 'Year (4 digits)' : '年度（西暦4桁）'}</label>
+              <input
+                value={String(formData.festivalYear || '')}
+                onChange={(e) => setFormData((prev) => ({ ...prev, festivalYear: e.target.value }))}
+                placeholder="2027"
+                className={inputCls}
+              />
+            </div>
             <div>
               <label className={labelCls}>{en ? 'Festival name' : '文化祭名'}</label>
               <input

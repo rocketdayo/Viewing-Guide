@@ -103,6 +103,7 @@ export interface SpecialEvent {
 }
 
 export interface AppDataState {
+  festivalYear?: number | string;
   festivalTitle: string;
   festivalTheme: string;
   dates: string;

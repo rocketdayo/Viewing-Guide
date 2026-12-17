@@ -589,6 +589,7 @@ export default function App() {
                   onToggleBookmark={handleToggleBookmark}
                   onSelectProject={handleSelectProject}
                   onNavigate={handleNavigate}
+                  appData={appData}
                 />
               )}
               

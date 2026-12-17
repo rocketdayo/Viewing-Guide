@@ -253,7 +253,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       onChange={(next) => updateSettings({ fontSize: next })}
                       options={fontOptions}
                     />
-                    <span className={`font-bold text-slate-500 ${fontPreviewClass}`}>SGfes 2026</span>
+                    <span className={`font-bold text-slate-500 ${fontPreviewClass}`}>SGfes</span>
                   </div>
                 </Row>
 
