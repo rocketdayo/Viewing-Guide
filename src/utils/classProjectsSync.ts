@@ -56,6 +56,31 @@ const CLASS_METADATA_MAP: Record<
   '2K': { grade: '2年', classNumber: '2年K組', building: 'M棟', floor: '1F', defaultLocation: 'M棟 1F 2-K教室' },
 };
 
+type ClassMeta = {
+  grade: '1年' | '2年' | '3年' | 'クラブ・有志' | '同窓会・特別企画';
+  classNumber: string;
+  building: 'C棟' | 'M棟' | '本館' | '新館' | '特別棟' | 'チャペル' | '体育館' | '中庭・屋外' | '食堂' | 'カフェテリア' | 'キャンパス前・屋外';
+  floor: string;
+  defaultLocation: string;
+};
+
+function getClassMeta(code: string): ClassMeta {
+  const normalized = code.toUpperCase();
+  const known = CLASS_METADATA_MAP[normalized];
+  if (known) return known;
+  const gradeNum = normalized.charAt(0);
+  const letter = normalized.charAt(1);
+  const grade = gradeNum === '1' ? '1年' : gradeNum === '2' ? '2年' : '3年';
+  const building = gradeNum === '1' ? 'C棟' : gradeNum === '2' ? 'M棟' : '本館';
+  return {
+    grade,
+    classNumber: `${gradeNum}年${letter}組`,
+    building,
+    floor: '',
+    defaultLocation: `${building} ${gradeNum}-${letter}教室`,
+  };
+}
+
 function normalizeStandardCategory(
   raw: string
 ): '演劇・劇' | 'アトラクション・体験' | '展示・研究' | 'カフェ・飲食' | '縁日・ゲーム' | 'ステージ・音楽' | '特別企画・進路' {
@@ -148,11 +173,11 @@ export function parseClassProjectsCsv(rawText: string): Record<string, ClassProj
     const rawId = (row[0] || '').trim().toUpperCase().replace(/[\s\-_]/g, '');
     if (!rawId) continue;
 
-    const matchedKey = Object.keys(CLASS_METADATA_MAP).find(
-      (k) => k.toUpperCase() === rawId
-    );
+    const matchedKey = rawId.match(/^([12])([A-Z])$/) ? rawId : '';
 
     if (!matchedKey) continue;
+
+    const meta = getClassMeta(matchedKey);
 
     const className = (row[1] || '').trim();
     const title = (row[2] || '').trim();
@@ -173,7 +198,7 @@ export function parseClassProjectsCsv(rawText: string): Record<string, ClassProj
 
     result[matchedKey] = {
       classId: matchedKey,
-      className: className || CLASS_METADATA_MAP[matchedKey].classNumber,
+      className: className || meta.classNumber,
       title,
       catchphrase,
       category,
@@ -205,13 +230,14 @@ export function applyClassProjectsSync(
   let count = 0;
 
   const updatedProjects = existingProjects.map((proj) => {
-    const classKey = Object.keys(CLASS_METADATA_MAP).find((k) => {
-      const pIdNorm = proj.id.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const kNorm = k.toLowerCase();
-      if (pIdNorm === `p${kNorm}` || pIdNorm === kNorm) return true;
-      if (proj.classNumber && proj.classNumber.replace(/\s+/g, '').includes(k)) return true;
-      return false;
-    });
+    const idNorm = proj.id.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const idMatch = idNorm.match(/^p?([12])([a-z])$/);
+    const numMatch = (proj.classNumber || '').replace(/\s+/g, '').match(/^([12])年([A-Za-z])組?/);
+    const classKey = idMatch
+      ? `${idMatch[1]}${idMatch[2]}`.toUpperCase()
+      : numMatch
+        ? `${numMatch[1]}${numMatch[2]}`.toUpperCase()
+        : '';
 
     if (!classKey || !sheetData[classKey]) {
       return proj;
@@ -220,7 +246,7 @@ export function applyClassProjectsSync(
     const item = sheetData[classKey];
     count++;
 
-    const meta = CLASS_METADATA_MAP[classKey];
+    const meta = getClassMeta(classKey);
 
     const standardCat = item.category ? normalizeStandardCategory(item.category) : proj.category;
     const rawCat = item.category || proj.rawCategory || proj.category;

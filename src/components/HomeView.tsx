@@ -16,6 +16,7 @@ import {
   MessageSquare,
   Search,
   Settings,
+  Sparkles,
   Stamp,
   Users,
   WifiOff,
@@ -28,6 +29,7 @@ import { AnnouncementsSection } from './AnnouncementsSection';
 import { StudentInfoSection } from './StudentInfoSection';
 import { CampusTourSection } from './CampusTourSection';
 import { StampRallySection } from './StampRallySection';
+import { SpecialEventsSection } from './SpecialEventsSection';
 import { useI18n } from '../utils/i18n';
 import { formatClockTime, useSettings } from '../utils/settings';
 import { Furigana } from '../utils/furigana';
@@ -83,6 +85,7 @@ const sectionIds = [
   'campus-tour-section',
   'alumni-section',
   'stamprally-section',
+  'special-events-section',
   'student-portal-section',
 ];
 
@@ -139,6 +142,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     (appData?.greetings || []).find((g) => g.id === selectedGreetingTab) ||
     (appData?.greetings || [])[0];
   const announcementsCount = (appData?.announcements || []).length;
+  const specialEvents = appData?.specialEvents || [];
 
   const clockLabel = formatClockTime(now, settings.timeFormat, language === 'en' ? 'en-US' : 'ja-JP');
   const dateLabel = now.toLocaleDateString(language === 'en' ? 'en-US' : 'ja-JP', {
@@ -240,6 +244,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
       tone: 'violet',
       onClick: () => openSection('alumni-section'),
     },
+    ...(specialEvents.length > 0
+      ? [
+          {
+            id: 'special',
+            label: language === 'en' ? 'Special Events' : '特設企画',
+            icon: Sparkles,
+            tone: 'rose' as TileTone,
+            badge: String(specialEvents.length),
+            onClick: () => openSection('special-events-section'),
+          },
+        ]
+      : []),
     {
       id: 'student',
       label: t.studentShort,
@@ -409,6 +425,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     if (activeSection === 'campus-tour-section') return <CampusTourSection onNavigate={onNavigate} />;
     if (activeSection === 'alumni-section') return <AlumniSection />;
     if (activeSection === 'stamprally-section') return <StampRallySection onNavigate={onNavigate} />;
+    if (activeSection === 'special-events-section') return <SpecialEventsSection events={specialEvents} />;
     return null;
   };
 

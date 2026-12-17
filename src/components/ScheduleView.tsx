@@ -38,6 +38,15 @@ interface ScheduleViewProps {
   onNavigate?: (page: string, anchor?: string) => void;
 }
 
+const KNOWN_VENUES = [
+  { id: '第一体育館', labelJa: '第一体育館', labelEn: 'Gym 1 (Arena)', icon: Music },
+  { id: 'レクチャールーム', labelJa: 'レクチャールーム', labelEn: 'Lecture Room', icon: Radio },
+  { id: 'グラウンド', labelJa: 'グラウンド', labelEn: 'Ground', icon: Shield },
+  { id: 'ラーニングコモンズ', labelJa: 'ラーニングコモンズ', labelEn: 'Learning Commons', icon: BookOpen },
+  { id: '校舎内', labelJa: '校舎内', labelEn: 'School Building', icon: MapPin },
+  { id: '清教学園ツアー', labelJa: '清教学園ツアー', labelEn: 'School Tour', icon: Compass },
+];
+
 export const ScheduleView: React.FC<ScheduleViewProps> = ({ 
   schedules = [],
   onNavigate
@@ -118,15 +127,14 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     }, 2800);
   };
 
-  const venueOptions = [
-    { id: 'all', labelJa: 'すべての会場', labelEn: 'All Venues', icon: Building },
-    { id: '第一体育館', labelJa: '第一体育館', labelEn: 'Gym 1 (Arena)', icon: Music },
-    { id: 'レクチャールーム', labelJa: 'レクチャールーム', labelEn: 'Lecture Room', icon: Radio },
-    { id: 'グラウンド', labelJa: 'グラウンド', labelEn: 'Ground', icon: Shield },
-    { id: 'ラーニングコモンズ', labelJa: 'ラーニングコモンズ', labelEn: 'Learning Commons', icon: BookOpen },
-    { id: '校舎内', labelJa: '校舎内', labelEn: 'School Building', icon: MapPin },
-    { id: '清教学園ツアー', labelJa: '清教学園ツアー', labelEn: 'School Tour', icon: Compass },
-  ];
+  const venueOptions = useMemo(() => {
+    const present = Array.from(new Set(schedules.filter(s => s.published !== false).map(s => s.venue).filter(Boolean)));
+    const known = KNOWN_VENUES.filter(v => present.includes(v.id));
+    const extra = present
+      .filter(id => !KNOWN_VENUES.some(v => v.id === id))
+      .map(id => ({ id, labelJa: id, labelEn: translateVenue(id, 'en'), icon: MapPin }));
+    return [{ id: 'all', labelJa: 'すべての会場', labelEn: 'All Venues', icon: Building }, ...known, ...extra];
+  }, [schedules]);
 
   const venueCounts = useMemo(() => {
     const counts: Record<string, number> = { all: schedules.length };
@@ -142,7 +150,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       }
     });
     return counts;
-  }, [schedules, selectedDay]);
+  }, [schedules, selectedDay, venueOptions]);
 
   const getEventStatus = (startTime: string, endTime: string, day: string) => {
     if (!startTime || !endTime) return 'upcoming';
@@ -215,7 +223,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   }, [filteredSchedules]);
 
   const venuesColumns = useMemo(() => {
-    const distinctVenues = ['第一体育館', 'レクチャールーム', 'グラウンド', 'ラーニングコモンズ', '清教学園ツアー'];
+    const order = venueOptions.filter(v => v.id !== 'all').map(v => v.id);
+    const present = Array.from(new Set(filteredSchedules.map(e => e.venue).filter(Boolean)));
+    const distinctVenues = [...order.filter(v => present.includes(v)), ...present.filter(v => !order.includes(v))];
     return distinctVenues.map((venueName) => {
       const venueEvents = filteredSchedules.filter((e) => e.venue === venueName);
       return {
@@ -223,7 +233,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         events: venueEvents
       };
     }).filter((col) => col.events.length > 0 || selectedVenue === 'all');
-  }, [filteredSchedules, selectedVenue]);
+  }, [filteredSchedules, selectedVenue, venueOptions]);
 
   const nowPlayingEvents = useMemo(() => {
     return schedules.filter((event) => {

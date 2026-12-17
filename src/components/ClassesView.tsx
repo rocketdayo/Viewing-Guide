@@ -74,7 +74,15 @@ export const ClassesView: React.FC<ClassesViewProps> = ({
     'M棟',
   ];
 
-  const grades = ['all', '1年', '2年'];
+  const grades = useMemo(() => {
+    const order = ['1年', '2年', '3年', 'クラブ・有志', '同窓会・特別企画'];
+    const present = Array.from(new Set((projects || []).map((p) => p.grade).filter(Boolean) as string[]));
+    const sorted = [
+      ...order.filter((g) => present.includes(g)),
+      ...present.filter((g) => !order.includes(g)).sort(),
+    ];
+    return ['all', ...sorted];
+  }, [projects]);
 
   const congestionFilters = [
     { label: language === 'en' ? 'All' : 'すべて', value: 'all' },

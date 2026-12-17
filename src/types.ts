@@ -87,6 +87,21 @@ export interface Announcement {
   isPinned?: boolean;
 }
 
+export interface SpecialEvent {
+  id: string;
+  kind: string;
+  key?: string;
+  title: string;
+  date?: string;
+  startTime?: string;
+  endTime?: string;
+  location?: string;
+  organizer?: string;
+  audience?: string;
+  body?: string;
+  note?: string;
+}
+
 export interface AppDataState {
   festivalTitle: string;
   festivalTheme: string;
@@ -97,4 +112,5 @@ export interface AppDataState {
   announcements: Announcement[];
   projects: ClassProject[];
   schedules: ScheduleEvent[];
+  specialEvents?: SpecialEvent[];
 }

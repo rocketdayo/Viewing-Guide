@@ -107,7 +107,7 @@ function normalizeCongestionClassCode(value) {
   const normalized = raw.replace(/[Ａ-Ｚａ-ｚ０-９]/g, function (char) {
     return String.fromCharCode(char.charCodeAt(0) - 0xfee0);
   });
-  const match = normalized.replace(/\s+/g, '').match(/^([12])(?:年)?[-_]?([A-K])(?:組)?$/i);
+  const match = normalized.replace(/\s+/g, '').match(/^([12])(?:年)?[-_]?([A-Z])(?:組)?$/i);
   if (!match) return '';
   return (match[1] + match[2]).toUpperCase();
 }

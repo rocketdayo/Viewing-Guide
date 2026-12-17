@@ -94,7 +94,7 @@ function cwSyncContentToD1() {
   const greetings = cwReadGreetings(book);
   const announcements = cwReadAnnouncements(book);
   const projects = cwReadProjects(book);
-  const schedules = cwReadStage(book);
+  const schedules = cwReadStage(book, settings);
   const specialEvents = cwReadSpecial(book);
   const faq = cwReadFaq(book);
 
@@ -135,12 +135,13 @@ function cwSyncContentToD1() {
 
 function cwPreviewContent() {
   const book = cwOpenBook();
+  const settings = cwReadSettings(book);
   const result = {
-    settings: Object.keys(cwReadSettings(book)).length,
+    settings: Object.keys(settings).length,
     greetings: cwReadGreetings(book).length,
     announcements: cwReadAnnouncements(book).length,
     projects: cwReadProjects(book).length,
-    schedules: cwReadStage(book).length,
+    schedules: cwReadStage(book, settings).length,
     specialEvents: cwReadSpecial(book).length,
     faq: cwReadFaq(book).length
   };
@@ -424,7 +425,7 @@ function cwReadProjects(book) {
 
       const project = {
         id: 'p-' + code.toLowerCase(),
-        grade: code.charAt(0) === '1' ? '1年' : '2年',
+        grade: code.charAt(0) + '年',
         classNumber: code.charAt(0) + '年' + code.charAt(1) + '組',
         title: title,
         catchphrase: row[2] || '',
@@ -461,12 +462,12 @@ function cwReadProjects(book) {
     });
 }
 
-function cwReadStage(book) {
+function cwReadStage(book, settings) {
   return cwReadSheet(book, CW_TABS.stage)
     .map(function (row) {
       const title = row[3];
       if (!title) return null;
-      const day = cwDay(row[0]);
+      const day = cwDay(row[0], settings);
       const startTime = cwTime(row[1]);
       const endTime = cwTime(row[2]);
       const performer = row[4] || title;
@@ -519,7 +520,7 @@ function cwReadSpecial(book) {
       const item = {
         id: cwId('sp-', kind + '|' + row[1]),
         kind: kind,
-        key: CW_SPECIAL_KINDS[kind] || '',
+        key: CW_SPECIAL_KINDS[kind] || kind,
         title: row[1],
         date: row[2] || '',
         startTime: cwTime(row[3]),
@@ -590,10 +591,10 @@ function cwClassCode(value) {
   const raw = String(value || '').replace(/[Ａ-Ｚａ-ｚ０-９]/g, function (char) {
     return String.fromCharCode(char.charCodeAt(0) - 0xfee0);
   });
-  const direct = raw.replace(/[\s\-_]/g, '').toUpperCase().match(/^([12])([A-K])$/);
+  const direct = raw.replace(/[\s\-_]/g, '').toUpperCase().match(/^([12])([A-Z])$/);
   if (direct) return direct[1] + direct[2];
-  const japanese = raw.replace(/\s+/g, '').match(/^([12])年([A-K])組?/);
-  if (japanese) return japanese[1] + japanese[2];
+  const japanese = raw.replace(/\s+/g, '').match(/^([12])年([A-Za-z])組?/);
+  if (japanese) return japanese[1] + japanese[2].toUpperCase();
   return '';
 }
 
@@ -648,12 +649,27 @@ function cwAnnouncementCategory(raw) {
   return '一般案内';
 }
 
-function cwDay(raw) {
+function cwDay(raw, settings) {
   const text = String(raw || '').replace(/\s+/g, '');
-  if (text.indexOf('Day1') >= 0 || text.indexOf('1日目') >= 0 || text === '9/18' || text === '9月18日') return 'Day1';
   if (text.indexOf('両日') >= 0) return '両日';
-  if (text.indexOf('Day2') >= 0 || text.indexOf('2日目') >= 0 || text === '9/19' || text === '9月19日') return 'Day2';
+  if (text.indexOf('Day2') >= 0 || text.indexOf('2日目') >= 0 || text.indexOf('二日目') >= 0) return 'Day2';
+  if (text.indexOf('Day1') >= 0 || text.indexOf('1日目') >= 0 || text.indexOf('初日') >= 0) return 'Day1';
+  const opts = settings || {};
+  if (text === '9/18' || text === '9月18日' || cwDateMatches(text, opts['Day1日付'])) return 'Day1';
+  if (text === '9/19' || text === '9月19日' || cwDateMatches(text, opts['Day2日付'])) return 'Day2';
   return 'Day1';
+}
+
+function cwDateMatches(text, value) {
+  const match = String(value || '').match(/(\d{1,2})\D+(\d{1,2})/);
+  if (!match) return false;
+  const month = Number(match[1]);
+  const day = Number(match[2]);
+  return (
+    text.indexOf(month + '/' + day) === 0 ||
+    text.indexOf(month + '月' + day + '日') === 0 ||
+    text === month + '-' + day
+  );
 }
 
 function cwTime(raw) {
@@ -672,24 +688,13 @@ function cwDuration(start, end) {
 }
 
 function cwPerformerType(raw) {
-  const allowed = ['部活', '有志', 'クラス', '一般', '特別', '展示'];
-  return allowed.indexOf(raw) >= 0 ? raw : '一般';
+  const text = String(raw || '').trim();
+  return text || '一般';
 }
 
 function cwStageCategory(raw) {
-  const allowed = [
-    'ステージ',
-    'セレモニー',
-    'ライブ',
-    '特別企画',
-    'コンテスト',
-    'ダンス',
-    '音楽・演奏',
-    '演劇',
-    'パフォーマンス',
-    '展示'
-  ];
-  return allowed.indexOf(raw) >= 0 ? raw : 'ステージ';
+  const text = String(raw || '').trim();
+  return text || 'ステージ';
 }
 
 function cwBool(value, fallback) {
