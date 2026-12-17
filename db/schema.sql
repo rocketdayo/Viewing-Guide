@@ -13,3 +13,11 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 );
 
 CREATE INDEX IF NOT EXISTS rate_limits_expires_at ON rate_limits (expires_at);
+
+CREATE TABLE IF NOT EXISTS assets (
+  name TEXT PRIMARY KEY,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);

@@ -184,7 +184,7 @@ function cwFetchContent() {
   }
 }
 
-function cwPutContent(data) {
+function cwLoginToken() {
   const password = PropertiesService.getScriptProperties().getProperty(CW_ADMIN_PASSWORD_PROPERTY);
   if (!password) {
     throw new Error('スクリプトプロパティ ' + CW_ADMIN_PASSWORD_PROPERTY + ' が設定されていません');
@@ -201,11 +201,17 @@ function cwPutContent(data) {
   if (!login.success || !login.token) {
     throw new Error('ログインに失敗しました: ' + loginResponse.getResponseCode() + ' ' + loginResponse.getContentText());
   }
+  return login.token;
+}
+
+function cwPutContent(data) {
+  const baseUrl = cwCloudBaseUrl();
+  const token = cwLoginToken();
 
   const saveResponse = UrlFetchApp.fetch(baseUrl + '/api/content', {
     method: 'put',
     contentType: 'application/json',
-    headers: { Authorization: 'Bearer ' + login.token },
+    headers: { Authorization: 'Bearer ' + token },
     payload: JSON.stringify({ data: data }),
     muteHttpExceptions: true
   });
@@ -214,6 +220,93 @@ function cwPutContent(data) {
     throw new Error('保存に失敗しました: ' + saveResponse.getResponseCode() + ' ' + saveResponse.getContentText());
   }
   return saved.updatedAt;
+}
+
+function cwSyncPostersToD1() {
+  const book = cwOpenBook();
+  const sheet = book.getSheetByName(CW_TABS.projects);
+  if (!sheet) {
+    throw new Error(CW_TABS.projects + ' タブが見つかりません。タブ名を変えたり消したりしないでください');
+  }
+  const rows = sheet.getDataRange().getDisplayValues();
+  const baseUrl = cwCloudBaseUrl();
+  let token = '';
+  const uploaded = [];
+  const skipped = [];
+  const errors = [];
+
+  for (let i = 1; i < rows.length; i++) {
+    const code = cwClassCode(rows[i][0]);
+    if (!code) continue;
+    const targets = [
+      { value: rows[i][14], kind: 'image' },
+      { value: rows[i][15], kind: 'pdf' }
+    ];
+    targets.forEach(function (target) {
+      const text = String(target.value || '').trim();
+      if (!text) return;
+      const fileId = cwDriveFileId(text);
+      if (!fileId) {
+        skipped.push(code + ' ' + text);
+        return;
+      }
+      try {
+        const driveFile = DriveApp.getFileById(fileId);
+        const blob = driveFile.getBlob();
+        const bytes = blob.getBytes();
+        if (bytes.length > 1400000) {
+          errors.push(code + ' ' + driveFile.getName() + ' は大きすぎます（1.4MBまで）');
+          return;
+        }
+        const name = cwPosterAssetName(code, target.kind);
+        if (!token) token = cwLoginToken();
+        const response = UrlFetchApp.fetch(baseUrl + '/api/assets/classposter/' + encodeURIComponent(name), {
+          method: 'put',
+          contentType: 'application/json',
+          headers: { Authorization: 'Bearer ' + token },
+          payload: JSON.stringify({ data: Utilities.base64Encode(bytes), mime: blob.getContentType() || '' }),
+          muteHttpExceptions: true
+        });
+        const parsed = JSON.parse(response.getContentText());
+        if (!parsed.success) {
+          errors.push(code + ' ' + name + ': ' + (parsed.error || response.getResponseCode()));
+          return;
+        }
+        uploaded.push(name);
+      } catch (error) {
+        errors.push(code + ' ' + text + ': ' + error.toString());
+      }
+    });
+  }
+
+  const message =
+    'ポスター送信 ' + uploaded.length + ' 件 / Drive以外のためスキップ ' + skipped.length + ' 件 / エラー ' + errors.length + ' 件';
+  Logger.log(message);
+  if (uploaded.length) Logger.log('送信: ' + uploaded.join(', '));
+  if (skipped.length) Logger.log('スキップ: ' + skipped.join('\n'));
+  if (errors.length) Logger.log('エラー: ' + errors.join('\n'));
+  return { status: errors.length ? 'partial' : 'success', uploaded: uploaded, skipped: skipped, errors: errors, message: message };
+}
+
+function cwDriveFileId(value) {
+  const text = String(value || '').trim();
+  let match = text.match(/drive\.google\.com\/(?:file\/d|open\?id=|uc\?id=)([A-Za-z0-9_-]{10,})/);
+  if (!match) match = text.match(/[?&]id=([A-Za-z0-9_-]{10,})/);
+  if (!match) match = text.match(/^([A-Za-z0-9_-]{20,})$/);
+  return match ? match[1] : '';
+}
+
+function cwPosterAssetName(code, kind) {
+  const letter = code.charAt(1).toUpperCase();
+  const ext = kind === 'pdf' ? 'pdf' : 'png';
+  return code.charAt(0) + '-' + letter + '.' + ext;
+}
+
+function cwProjectAssetPath(value, code, kind, base) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  if (cwDriveFileId(text)) return base + cwPosterAssetName(code, kind);
+  return cwAssetPath(text, base);
 }
 
 function cwEnsureSheet(book, name, headers) {
@@ -451,8 +544,8 @@ function cwReadProjects(book) {
         }
       };
 
-      const image = row[14] ? cwAssetPath(row[14], '/classposter/') : '';
-      const pdf = row[15] ? cwAssetPath(row[15], '/classposter/') : '';
+      const image = row[14] ? cwProjectAssetPath(row[14], code, 'image', '/classposter/') : '';
+      const pdf = row[15] ? cwProjectAssetPath(row[15], code, 'pdf', '/classposter/') : '';
       if (image) project.imageUrl = image;
       if (pdf) project.posterPdf = pdf;
       return project;
