@@ -1,4 +1,4 @@
-const CACHE_NAME = 'seikyo-fes-cache-v3';
+const CACHE_NAME = 'seikyo-fes-cache-v4';
 
 const STATIC_ASSETS = [
   './',
@@ -11,83 +11,74 @@ const STATIC_ASSETS = [
   './manifest.webmanifest'
 ];
 
+function offlinePage() {
+  return new Response(
+    '<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SGfes</title></head><body><p>オフラインです。通信が回復してから再読み込みしてください。</p></body></html>',
+    { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+  );
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS).catch((err) => {
-        console.warn('Some assets could not be cached immediately:', err);
-      });
-    }).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .catch(() => {})
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.map((key) => (key !== CACHE_NAME ? caches.delete(key) : Promise.resolve()))))
+      .then(() => self.clients.claim())
   );
 });
 
-// Network-First with Cache-Fallback Strategy
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+  const request = event.request;
+  if (request.method !== 'GET') return;
 
-  const url = new URL(event.request.url);
-
-  if (url.origin === self.location.origin && (url.pathname.startsWith('/api/') || url.pathname === '/boot.js' || url.pathname === '/sw.js')) {
-    event.respondWith(fetch(event.request));
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch (error) {
     return;
   }
 
-  // Skip Google Apps Script external live sync API from strict caching
-  if (url.pathname.includes('/map/')) {
-    event.respondWith(fetch(event.request));
-    return;
-  }
+  if (url.origin !== self.location.origin) return;
 
-  if (url.hostname.includes('script.google.com') || url.hostname.includes('script.googleusercontent.com')) {
+  if (url.pathname.startsWith('/api/') || url.pathname === '/boot.js' || url.pathname === '/sw.js') {
     event.respondWith(
-      fetch(event.request).catch(() => {
-        return new Response(JSON.stringify({ success: false, error: 'Offline mode' }), {
-          headers: { 'Content-Type': 'application/json' }
-        });
-      })
+      fetch(request).catch(() => new Response('', { status: 503, statusText: 'Service Unavailable' }))
     );
     return;
   }
 
   event.respondWith(
-    fetch(event.request)
+    fetch(request)
       .then((response) => {
-        // Cache valid responses for offline use
-        if (response && response.status === 200 && response.type === 'basic') {
-          const responseToCache = response.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
+        if (response && response.status === 200 && response.type === 'basic' && !response.redirected) {
+          const copy = response.clone();
+          caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.put(request, copy))
+            .catch(() => {});
         }
         return response;
       })
       .catch(async () => {
-        const cachedResponse = await caches.match(event.request);
-        if (cachedResponse) {
-          return cachedResponse;
-        }
-        // Fallback to index.html for navigation requests in SPA
-        if (event.request.mode === 'navigate') {
-          return caches.match('./index.html');
-        }
-        return new Response('Network error occurred and no cache available.', {
-          status: 408,
-          headers: { 'Content-Type': 'text/plain' },
-        });
+        try {
+          const cached = await caches.match(request);
+          if (cached) return cached;
+          if (request.mode === 'navigate') {
+            const fallback = await caches.match('./index.html');
+            if (fallback) return fallback;
+          }
+        } catch (error) {}
+        return offlinePage();
       })
   );
 });
