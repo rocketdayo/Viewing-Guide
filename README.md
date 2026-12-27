@@ -60,7 +60,7 @@
 3. シートの `設定`・`年次設定`・各タブを今年度の内容に直します。
 4. `cwPreviewContent` で件数を確認してから、`cwSyncContentToD1` を実行します。
 5. `校内マップ/` を今年度のマップに差し替えます。
-6. ポスター画像を `public/SGfes/`・`public/classposter/`・`public/alumni/` に差し替えます（管理シートから D1 に送ることもできます）。
+6. ポスター画像を `public/SGfes/`・`public/classposter/`・`public/alumni/` に差し替えます。クラス企画とステージ企画のポスターは、管理シートに Google ドライブのリンクを入れて `cwSyncPostersToD1` で D1 に送ることもできます（手順は `docs/管理シート.md`）。
 7. 混雑状況は `status` シートと `gas/congestion/congestionSync.gs`、高校生スケジュールは `gas/student/studentScheduleToD1.gs` で更新します。
 8. 変更を commit・push すると、Cloudflare Pages に自動でデプロイされます。
 
@@ -88,7 +88,8 @@ npm run content:sheet:live
 - 公開URL: https://sgfesonline.com （Cloudflare Pages）
 - データ: Cloudflare D1（`DB`）の `content` / `congestion` / `student_schedule` と `assets` テーブル
 - 管理画面: `/user=alladmin`
-- 主なAPI: `/api/content`・`/api/congestion`・`/api/assets/classposter/...`・`/api/student/*`
+- 主なAPI: `/api/content`・`/api/congestion`・`/api/assets/classposter/...`・`/api/assets/stageposter/...`・`/api/student/*`
+- D1 に送ったポスターは `/classposter/...`・`/stageposter/...` の Functions から配信します。D1 に無いときは `public/` のファイルを使います。
 - 管理シートからの送信先: `https://sgfesonline.com`
 
 ## 清教学園高等学校

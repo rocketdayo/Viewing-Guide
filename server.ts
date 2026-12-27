@@ -212,6 +212,8 @@ app.use('/alumni', express.static(path.join(process.cwd(), 'public/alumni')));
 app.use('/alumni', express.static(path.join(process.cwd(), 'dist/alumni')));
 app.use('/classposter', express.static(path.join(process.cwd(), 'public/classposter')));
 app.use('/classposter', express.static(path.join(process.cwd(), 'dist/classposter')));
+app.use('/stageposter', express.static(path.join(process.cwd(), 'public/stageposter')));
+app.use('/stageposter', express.static(path.join(process.cwd(), 'dist/stageposter')));
 app.use('/SGfes', express.static(path.join(process.cwd(), 'public/SGfes')));
 app.use('/SGfes', express.static(path.join(process.cwd(), 'SGfes')));
 app.use('/map', express.static(path.join(process.cwd(), '校内マップ'), {

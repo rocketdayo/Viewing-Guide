@@ -52,6 +52,7 @@ export const getPosterCandidateUrls = (src?: string, posterFile?: string, poster
   }
 
   const prefixes = [
+    '/stageposter/',
     '/SGfes/',
     '/images/schedule/',
     '/classposter/',
@@ -62,7 +63,13 @@ export const getPosterCandidateUrls = (src?: string, posterFile?: string, poster
     '/'
   ];
 
-  if (posterImage && (posterImage.startsWith('/SGfes/') || posterImage.startsWith('/images/schedule/'))) {
+  if (
+    posterImage &&
+    (posterImage.startsWith('/stageposter/') ||
+      posterImage.startsWith('/SGfes/') ||
+      posterImage.startsWith('/images/schedule/') ||
+      posterImage.startsWith('/classposter/'))
+  ) {
     add(posterImage);
     try {
       add(encodeURI(posterImage));

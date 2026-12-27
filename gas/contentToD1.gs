@@ -32,13 +32,13 @@ const CW_HEADERS = {
     '見どころ1',
     '見どころ2',
     '見どころ3',
-    '画像',
-    'PDF',
+    'ポスター画像',
+    'ポスターPDF',
     '棟',
     '階',
     '会場'
   ],
-  stage: ['日程', '開始', '終了', '演目', '出演', '種別', '会場', '舞台位置', '分類', '説明', '画像', '重要', '公開'],
+  stage: ['日程', '開始', '終了', '演目', '出演', '種別', '会場', '舞台位置', '分類', '説明', 'ポスター画像', '重要', '公開'],
   special: ['区分', '名称', '日付', '開始', '終了', '場所', '主催', '対象', '内容', '補足'],
   faq: ['分類', '質問', '回答', '質問(英語)', '回答(英語)', 'タグ'],
   yearSettings: ['項目', '値', 'メモ']
@@ -242,63 +242,87 @@ function cwPutContent(data) {
 
 function cwSyncPostersToD1() {
   const book = cwOpenBook();
-  const sheet = book.getSheetByName(CW_TABS.projects);
-  if (!sheet) {
+  const projectSheet = book.getSheetByName(CW_TABS.projects);
+  if (!projectSheet) {
     throw new Error(CW_TABS.projects + ' タブが見つかりません。タブ名を変えたり消したりしないでください');
   }
-  const rows = sheet.getDataRange().getDisplayValues();
+  const stageSheet = book.getSheetByName(CW_TABS.stage);
+  if (!stageSheet) {
+    throw new Error(CW_TABS.stage + ' タブが見つかりません。タブ名を変えたり消したりしないでください');
+  }
   const baseUrl = cwCloudBaseUrl();
-  let token = '';
+  const state = { token: '' };
   const uploaded = [];
   const skipped = [];
   const errors = [];
 
-  for (let i = 1; i < rows.length; i++) {
-    const code = cwClassCode(rows[i][0]);
+  const projectRows = projectSheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < projectRows.length; i++) {
+    const code = cwClassCode(projectRows[i][0]);
     if (!code) continue;
-    const targets = [
-      { value: rows[i][14], kind: 'image' },
-      { value: rows[i][15], kind: 'pdf' }
-    ];
-    targets.forEach(function (target) {
-      const text = String(target.value || '').trim();
-      if (!text) return;
-      const fileId = cwDriveFileId(text);
-      if (!fileId) {
-        skipped.push(code + ' ' + text);
-        return;
-      }
-      try {
-        const driveFile = DriveApp.getFileById(fileId);
-        const blob = driveFile.getBlob();
-        const bytes = blob.getBytes();
-        if (bytes.length > 1400000) {
-          errors.push(code + ' ' + driveFile.getName() + ' は大きすぎます（1.4MBまで）');
-          return;
-        }
-        const name = cwPosterAssetName(code, target.kind);
-        if (!token) token = cwLoginToken();
-        const response = UrlFetchApp.fetch(baseUrl + '/api/assets/classposter/' + encodeURIComponent(name), {
-          method: 'put',
-          contentType: 'application/json',
-          headers: { Authorization: 'Bearer ' + token },
-          payload: JSON.stringify({ data: Utilities.base64Encode(bytes), mime: blob.getContentType() || '' }),
-          muteHttpExceptions: true
-        });
-        const parsed = JSON.parse(response.getContentText());
-        if (!parsed.success) {
-          errors.push(code + ' ' + name + ': ' + (parsed.error || response.getResponseCode()));
-          return;
-        }
-        uploaded.push(name);
-      } catch (error) {
-        errors.push(code + ' ' + text + ': ' + error.toString());
-      }
-    });
+    const imageText = String(projectRows[i][14] || '').trim();
+    if (imageText) {
+      cwUploadPoster(
+        baseUrl,
+        state,
+        code,
+        imageText,
+        cwDriveFileId(imageText),
+        cwPosterAssetName(code, 'image'),
+        'classposter',
+        'image',
+        uploaded,
+        skipped,
+        errors
+      );
+    }
+    const pdfText = String(projectRows[i][15] || '').trim();
+    if (pdfText) {
+      cwUploadPoster(
+        baseUrl,
+        state,
+        code,
+        pdfText,
+        cwDriveFileId(pdfText),
+        cwPosterAssetName(code, 'pdf'),
+        'classposter',
+        'pdf',
+        uploaded,
+        skipped,
+        errors
+      );
+    }
   }
 
+  const stageRows = stageSheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < stageRows.length; i++) {
+    const title = String(stageRows[i][3] || '').trim();
+    if (!title) continue;
+    const text = String(stageRows[i][10] || '').trim();
+    if (!text) continue;
+    const fileId = cwDriveFileId(text);
+    cwUploadPoster(
+      baseUrl,
+      state,
+      'ステージ ' + title,
+      text,
+      fileId,
+      fileId ? cwStagePosterName(fileId) : '',
+      'stageposter',
+      'image',
+      uploaded,
+      skipped,
+      errors
+    );
+  }
+
+  const stageCount = uploaded.filter(function (name) {
+    return name.indexOf('stageposter/') === 0;
+  }).length;
+  const classCount = uploaded.length - stageCount;
   const message =
-    'ポスター送信 ' + uploaded.length + ' 件 / Drive以外のためスキップ ' + skipped.length + ' 件 / エラー ' + errors.length + ' 件';
+    'ポスター送信 ' + uploaded.length + ' 件（クラス ' + classCount + ' 件 / ステージ ' + stageCount +
+    ' 件） / Drive以外のためスキップ ' + skipped.length + ' 件 / エラー ' + errors.length + ' 件';
   Logger.log(message);
   if (uploaded.length) Logger.log('送信: ' + uploaded.join(', '));
   if (skipped.length) Logger.log('スキップ: ' + skipped.join('\n'));
@@ -306,9 +330,46 @@ function cwSyncPostersToD1() {
   return { status: errors.length ? 'partial' : 'success', uploaded: uploaded, skipped: skipped, errors: errors, message: message };
 }
 
+function cwUploadPoster(baseUrl, state, label, text, fileId, name, folder, kind, uploaded, skipped, errors) {
+  if (!fileId) {
+    skipped.push(label + ' ' + text);
+    return;
+  }
+  try {
+    const driveFile = DriveApp.getFileById(fileId);
+    const blob = driveFile.getBlob();
+    const mime = blob.getContentType() || '';
+    const bytes = blob.getBytes();
+    if (kind === 'image' && mime && mime.indexOf('image/') !== 0) {
+      errors.push(label + ' ' + driveFile.getName() + ' は画像ではありません');
+      return;
+    }
+    if (bytes.length > 1400000) {
+      errors.push(label + ' ' + driveFile.getName() + ' は大きすぎます（1.4MBまで）');
+      return;
+    }
+    if (!state.token) state.token = cwLoginToken();
+    const response = UrlFetchApp.fetch(baseUrl + '/api/assets/' + folder + '/' + encodeURIComponent(name), {
+      method: 'put',
+      contentType: 'application/json',
+      headers: { Authorization: 'Bearer ' + state.token },
+      payload: JSON.stringify({ data: Utilities.base64Encode(bytes), mime: mime }),
+      muteHttpExceptions: true
+    });
+    const parsed = JSON.parse(response.getContentText());
+    if (!parsed.success) {
+      errors.push(label + ' ' + name + ': ' + (parsed.error || response.getResponseCode()));
+      return;
+    }
+    uploaded.push(folder + '/' + name);
+  } catch (error) {
+    errors.push(label + ' ' + text + ': ' + error.toString());
+  }
+}
+
 function cwDriveFileId(value) {
   const text = String(value || '').trim();
-  let match = text.match(/drive\.google\.com\/(?:file\/d|open\?id=|uc\?id=)([A-Za-z0-9_-]{10,})/);
+  let match = text.match(/drive\.google\.com\/(?:file\/d\/?|open\?id=|uc\?id=)([A-Za-z0-9_-]{10,})/);
   if (!match) match = text.match(/[?&]id=([A-Za-z0-9_-]{10,})/);
   if (!match) match = text.match(/^([A-Za-z0-9_-]{20,})$/);
   return match ? match[1] : '';
@@ -318,6 +379,19 @@ function cwPosterAssetName(code, kind) {
   const letter = code.charAt(1).toUpperCase();
   const ext = kind === 'pdf' ? 'pdf' : 'png';
   return code.charAt(0) + '-' + letter + '.' + ext;
+}
+
+function cwStagePosterName(fileId) {
+  return 'stage-' + fileId + '.png';
+}
+
+function cwStageImagePath(value) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  const fileId = cwDriveFileId(text);
+  if (fileId) return '/stageposter/' + cwStagePosterName(fileId);
+  if (text.indexOf('stageposter/') === 0) return '/' + text;
+  return cwAssetPath(text, '/SGfes/');
 }
 
 function cwProjectAssetPath(value, code, kind, base) {
@@ -367,12 +441,26 @@ function cwImportFromD1() {
   Object.keys(CW_TABS).forEach(function (key) {
     cwEnsureSheet(book, CW_TABS[key], CW_HEADERS[key]);
   });
+  const projectLinks = cwPosterLinksByKey(book, CW_TABS.projects, function (row) {
+    return cwClassCode(row[0]);
+  }, [14, 15]);
+  const stageLinks = cwPosterLinksByKey(book, CW_TABS.stage, function (row) {
+    return cwStageRowKey(row);
+  }, [10]);
+  const projectData = cwProjectRows(content.projects);
+  cwApplyPosterLinks(projectData, projectLinks, function (row) {
+    return cwClassCode(row[0]);
+  }, [14, 15]);
+  const stageData = cwStageRows(content.schedules);
+  cwApplyPosterLinks(stageData, stageLinks, function (row) {
+    return cwStageRowKey(row);
+  }, [10]);
   const counts = {
     settings: cwWriteRows(book, CW_TABS.settings, CW_HEADERS.settings, cwSettingsRows(content)),
     greetings: cwWriteRows(book, CW_TABS.greetings, CW_HEADERS.greetings, cwGreetingRows(content.greetings)),
     announcements: cwWriteRows(book, CW_TABS.announcements, CW_HEADERS.announcements, cwAnnouncementRows(content.announcements)),
-    projects: cwWriteRows(book, CW_TABS.projects, CW_HEADERS.projects, cwProjectRows(content.projects)),
-    schedules: cwWriteRows(book, CW_TABS.stage, CW_HEADERS.stage, cwStageRows(content.schedules)),
+    projects: cwWriteRows(book, CW_TABS.projects, CW_HEADERS.projects, projectData),
+    schedules: cwWriteRows(book, CW_TABS.stage, CW_HEADERS.stage, stageData),
     specialEvents: cwWriteRows(book, CW_TABS.special, CW_HEADERS.special, cwSpecialRows(content.specialEvents)),
     faq: cwWriteRows(book, CW_TABS.faq, CW_HEADERS.faq, cwFaqRows(content.faq)),
     siteTexts: cwWriteRows(book, CW_TABS.yearSettings, CW_HEADERS.yearSettings, cwYearSettingsRows(content))
@@ -383,6 +471,42 @@ function cwImportFromD1() {
     ' 件 / 特設 ' + counts.specialEvents + ' 件 / FAQ ' + counts.faq + ' 件 / 年次設定 ' + counts.siteTexts + ' 件';
   Logger.log(message);
   return { status: 'success', counts: counts, message: message };
+}
+
+function cwPosterLinksByKey(book, name, keyOf, cols) {
+  const sheet = book.getSheetByName(name);
+  const links = Object.create(null);
+  if (!sheet) return links;
+  const rows = sheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < rows.length; i++) {
+    const key = keyOf(rows[i]);
+    if (!key) continue;
+    const found = Object.create(null);
+    cols.forEach(function (col) {
+      const text = String(rows[i][col] || '').trim();
+      if (cwDriveFileId(text)) found[col] = text;
+    });
+    if (Object.keys(found).length) links[key] = found;
+  }
+  return links;
+}
+
+function cwApplyPosterLinks(rows, links, keyOf, cols) {
+  rows.forEach(function (row) {
+    const found = links[keyOf(row)];
+    if (!found) return;
+    cols.forEach(function (col) {
+      if (found[col]) row[col] = found[col];
+    });
+  });
+}
+
+function cwStageRowKey(row) {
+  const day = cwDay(row[0], {});
+  const start = cwTime(row[1]);
+  const title = String(row[3] || '').trim();
+  if (!title) return '';
+  return day + '|' + start + '|' + title;
 }
 
 function cwWriteRows(book, name, headers, rows) {
@@ -483,11 +607,19 @@ function cwStageRows(list) {
       item.stagePosition || '',
       item.category || '',
       item.description || '',
-      cwRelativePath(item.posterImage || item.image, '/SGfes/'),
+      cwStageRowsImage(item.posterImage || item.image),
       item.isImportant ? 'TRUE' : '',
       item.published === false ? 'FALSE' : 'TRUE'
     ];
   });
+}
+
+function cwStageRowsImage(value) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  const index = text.indexOf('/stageposter/');
+  if (index >= 0) return text.slice(index + 1);
+  return cwRelativePath(text, '/SGfes/');
 }
 
 function cwSpecialRows(list) {
@@ -765,7 +897,7 @@ function cwReadStage(book, settings) {
       if (event.venue) {
         event.locationDetail = event.stagePosition ? event.venue + '（' + event.stagePosition + '）' : event.venue;
       }
-      const image = row[10] ? cwAssetPath(row[10], '/SGfes/') : '';
+      const image = row[10] ? cwStageImagePath(row[10]) : '';
       if (image) {
         event.image = image;
         event.posterImage = image;

@@ -23,17 +23,25 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     }
   }
 
+  const pathname = new URL(request.url).pathname;
+  const isPosterAsset = pathname.startsWith('/classposter/') || pathname.startsWith('/stageposter/');
+
   const response = await next();
   const headers = new Headers(response.headers);
 
   headers.set('x-content-type-options', 'nosniff');
   headers.set('referrer-policy', 'strict-origin-when-cross-origin');
-  headers.set('x-frame-options', 'DENY');
-  headers.set('content-security-policy', API_CSP);
   headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   headers.set('cross-origin-resource-policy', 'same-origin');
+  if (isPosterAsset) {
+    headers.set('x-frame-options', 'SAMEORIGIN');
+    headers.set('content-security-policy', "default-src 'self'; frame-ancestors 'self'; object-src 'self'");
+  } else {
+    headers.set('x-frame-options', 'DENY');
+    headers.set('content-security-policy', API_CSP);
+  }
   if (!headers.has('cache-control')) {
-    headers.set('cache-control', 'no-store');
+    headers.set('cache-control', isPosterAsset ? 'public, max-age=60, stale-while-revalidate=300' : 'no-store');
   }
 
   return new Response(response.body, {
