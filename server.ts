@@ -203,7 +203,7 @@ app.post('/api/student/logout', (_req, res) => {
   res.json({ success: true, authenticated: false });
 });
 
-app.use('/images/schedule', express.static(path.join(process.cwd(), 'public/images/schedule')));
+app.use('/images/schedule', express.static(path.join(process.cwd(), 'public/SGfes')));
 app.use('/images/projects', express.static(path.join(process.cwd(), 'public/images/projects')));
 app.use('/images/classes', express.static(path.join(process.cwd(), 'public/images/classes')));
 app.use('/images/alumni', express.static(path.join(process.cwd(), 'public/images/alumni')));
@@ -227,7 +227,7 @@ const searchDirs = [
   path.join(process.cwd(), 'dist/classposter'),
   path.join(process.cwd(), 'public/alumni'),
   path.join(process.cwd(), 'dist/alumni'),
-  path.join(process.cwd(), 'public/images/schedule'),
+  path.join(process.cwd(), 'public/SGfes'),
   path.join(process.cwd(), 'public/images/projects'),
   path.join(process.cwd(), 'public/images/classes'),
   path.join(process.cwd(), 'public/images/alumni'),
@@ -294,7 +294,7 @@ app.all(['/classposter/:file', '/alumni/:file', '/images/schedule/:file', '/imag
     path.join(process.cwd(), 'dist/classposter'),
     path.join(process.cwd(), 'public/alumni'),
     path.join(process.cwd(), 'dist/alumni'),
-    path.join(process.cwd(), 'public/images/schedule'),
+    path.join(process.cwd(), 'public/SGfes'),
     path.join(process.cwd(), 'public/images/projects'),
     path.join(process.cwd(), 'public/images/classes'),
     path.join(process.cwd(), 'public/images/alumni'),
@@ -570,7 +570,7 @@ app.post("/api/upload-poster", async (req, res) => {
 
     const targetDir = folder === 'projects' 
       ? path.join(process.cwd(), 'public/images/projects')
-      : path.join(process.cwd(), 'public/images/schedule');
+      : path.join(process.cwd(), 'public/SGfes');
     
     const sgfesDir = path.join(process.cwd(), 'public/SGfes');
 

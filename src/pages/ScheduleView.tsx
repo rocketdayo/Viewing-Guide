@@ -31,7 +31,7 @@ import { ScheduleEvent } from '../types';
 import { useI18n, translateVenue, translatePerformerType, translateCategory } from '../utils/i18n';
 import { formatTimeText, useSettings } from '../utils/settings';
 import { Furigana } from '../utils/furigana';
-import { PosterImage } from './PosterImage';
+import { PosterImage } from '../components/PosterImage';
 
 interface ScheduleViewProps {
   schedules?: ScheduleEvent[];

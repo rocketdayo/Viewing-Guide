@@ -14,7 +14,7 @@ import {
   Footprints
 } from 'lucide-react';
 import { useI18n } from '../utils/i18n';
-import { PosterImage } from './PosterImage';
+import { PosterImage } from '../components/PosterImage';
 
 interface CampusTourSectionProps {
   onNavigate?: (page: string, anchor?: string) => void;

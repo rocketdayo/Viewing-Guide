@@ -23,10 +23,7 @@ function copyPosterPlugin(): Plugin {
         }
       };
 
-      copyDir(path.resolve(__dirname, 'SGfes'), path.resolve(__dirname, 'dist/SGfes'));
-      copyDir(path.resolve(__dirname, 'SGfes'), path.resolve(__dirname, 'dist/images/schedule'));
       copyDir(path.resolve(__dirname, 'public/SGfes'), path.resolve(__dirname, 'dist/SGfes'));
-      copyDir(path.resolve(__dirname, 'public/images/schedule'), path.resolve(__dirname, 'dist/images/schedule'));
     }
   };
 }

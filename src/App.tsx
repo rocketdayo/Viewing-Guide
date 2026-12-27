@@ -1,18 +1,18 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Navbar } from './components/Navbar';
 import { BottomNav } from './components/BottomNav';
-import { HomeView } from './components/HomeView';
-import { ClassesView } from './components/ClassesView';
-import { ClassDetailModal } from './components/ClassDetailModal';
-import { AdminView } from './components/AdminView';
-import { ScheduleView } from './components/ScheduleView';
-import { CongestionLiveView } from './components/CongestionLiveView';
-import { MyTimelineView } from './components/MyTimelineView';
-import { FaqMannersView } from './components/FaqMannersView';
+import { HomeView } from './pages/HomeView';
+import { ClassesView } from './pages/ClassesView';
+import { ClassDetailModal } from './modals/ClassDetailModal';
+import { AdminView } from './pages/AdminView';
+import { ScheduleView } from './pages/ScheduleView';
+import { CongestionLiveView } from './pages/CongestionLiveView';
+import { MyTimelineView } from './pages/MyTimelineView';
+import { FaqMannersView } from './pages/FaqMannersView';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
-import { SearchModal } from './components/SearchModal';
-import { TableOfContentsModal } from './components/TableOfContentsModal';
-import { SettingsModal } from './components/SettingsModal';
+import { SearchModal } from './modals/SearchModal';
+import { TableOfContentsModal } from './modals/TableOfContentsModal';
+import { SettingsModal } from './modals/SettingsModal';
 import { Footer } from './components/Footer';
 import { 
   loadAppData, 

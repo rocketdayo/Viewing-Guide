@@ -23,7 +23,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AppDataState } from '../types';
-import { LogoBadge } from './LogoBadge';
+import { LogoBadge } from '../components/LogoBadge';
 import { useI18n } from '../utils/i18n';
 import { Furigana } from '../utils/furigana';
 import { academicYearLabel } from '../utils/festivalYear';

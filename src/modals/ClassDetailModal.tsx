@@ -21,7 +21,7 @@ import {
 import { motion, AnimatePresence, useDragControls, useScroll, useSpring } from 'motion/react';
 import { ClassProject, CongestionLevel } from '../types';
 import { useI18n, translateCategory, translateGrade } from '../utils/i18n';
-import { ClassPosterSection } from './ClassPosterSection';
+import { ClassPosterSection } from '../sections/ClassPosterSection';
 
 interface ClassDetailModalProps {
   project: ClassProject | null;

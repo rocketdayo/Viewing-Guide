@@ -1,16 +1,16 @@
 # 高校生スケジュール → Cloudflare D1 同期
 
-`gas/studentScheduleToD1.gs` は、次のスプレッドシートを読み取り、サイトの既存 API（`ADMIN_PASSWORD` でログイン → D1 保存）経由で Cloudflare D1 に書き込む Google Apps Script です。
+`gas/student/studentScheduleToD1.gs` は、次のスプレッドシートを読み取り、サイトの既存 API（`ADMIN_PASSWORD` でログイン → D1 保存）経由で Cloudflare D1 に書き込む Google Apps Script です。
 
 - スプレッドシートID: `1f-zz17oYryqgRMMwCztH0W0oiK9eoD6WLEdb3zK1ysY`
 - シート: `高校生スケジュール`（シートが増えても全シートを対象にします）
 - 保存先: D1 の `documents` テーブル、キー `student_schedule`
 
-Cloudflare の API トークンは不要です。`gas/uploadContent.gs` と同じ `ADMIN_PASSWORD` だけを使います。
+Cloudflare の API トークンは不要です。サイトと同じ `ADMIN_PASSWORD` だけを使います。
 
 ## セットアップ
 
-1. Google Apps Script の新規プロジェクトを作り、`gas/studentScheduleToD1.gs` の内容を貼り付けます。
+1. Google Apps Script の新規プロジェクトを作り、`gas/student/studentScheduleToD1.gs` の内容を貼り付けます。
 2. プロジェクトの設定 → スクリプトプロパティに次を追加します。
 
 | プロパティ | 値 |

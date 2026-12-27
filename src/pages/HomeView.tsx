@@ -24,12 +24,12 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 import { AppDataState } from '../types';
-import { AlumniSection } from './AlumniSection';
-import { AnnouncementsSection } from './AnnouncementsSection';
-import { StudentInfoSection } from './StudentInfoSection';
-import { CampusTourSection } from './CampusTourSection';
-import { StampRallySection } from './StampRallySection';
-import { SpecialEventsSection } from './SpecialEventsSection';
+import { AlumniSection } from '../sections/AlumniSection';
+import { AnnouncementsSection } from '../sections/AnnouncementsSection';
+import { StudentInfoSection } from '../sections/StudentInfoSection';
+import { CampusTourSection } from '../sections/CampusTourSection';
+import { StampRallySection } from '../sections/StampRallySection';
+import { SpecialEventsSection } from '../sections/SpecialEventsSection';
 import { useI18n } from '../utils/i18n';
 import { formatClockTime, useSettings } from '../utils/settings';
 import { Furigana } from '../utils/furigana';

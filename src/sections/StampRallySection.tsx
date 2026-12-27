@@ -14,7 +14,7 @@ import {
   Award
 } from 'lucide-react';
 import { useI18n } from '../utils/i18n';
-import { PosterImage } from './PosterImage';
+import { PosterImage } from '../components/PosterImage';
 
 interface StampRallySectionProps {
   onNavigate?: (page: string, anchor?: string) => void;

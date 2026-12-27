@@ -22,7 +22,7 @@ import {
   Briefcase
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { PosterLightbox } from './PosterLightbox';
+import { PosterLightbox } from '../components/PosterLightbox';
 import { useI18n } from '../utils/i18n';
 import {
   WORK_PDF_PAGES,

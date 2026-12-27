@@ -12,7 +12,7 @@ import {
   ChevronUp,
   RotateCw
 } from 'lucide-react';
-import { PosterLightbox } from './PosterLightbox';
+import { PosterLightbox } from '../components/PosterLightbox';
 import { ClassProject } from '../types';
 import { useI18n } from '../utils/i18n';
 import { getClassPosterFileName, getClassPosterStem } from '../utils/classPoster';
