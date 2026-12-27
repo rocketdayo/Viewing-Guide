@@ -66,6 +66,8 @@
 
 ## 開発
 
+Node.js 22.23.4 を使います（`.nvmrc` に記載）。Cloudflare Pages のビルドも同じバージョンです。
+
 ```bash
 npm install
 npm run dev
